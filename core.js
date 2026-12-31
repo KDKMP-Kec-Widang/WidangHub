@@ -147,6 +147,7 @@ function handle(db,r){
    var s=find(db.stok,d.cabang+'|'+p.id);
    if(!s){s={id:d.cabang+'|'+p.id,qty:0};db.stok.push(s)}
    s.off=false;
+   ['rak','sisi','lokGudang'].forEach(function(f){if(d[f]!==undefined)s[f]=String(d[f]).trim()});
    if(d.stok!==''){cek(+d.stok>=0,'Stok tidak boleh minus');geser(db,d.cabang,p.id,+d.stok-s.qty,'Atur stok',me.id)}
   }
  }else if(r.action==='lokasi'){

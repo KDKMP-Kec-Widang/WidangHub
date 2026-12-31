@@ -21,7 +21,7 @@ async function act(fn){
  busy=false;document.body.style.cursor='';
 }
 async function load(){S=await call('sync',{tgl});cab=S.me.cabang||cab||S.cabang[0]?.id;draw()}
-function logout(){token='';S=null;PF=baru();M=null;H=null;KK=null;kq='';nik='';cart=[];sessionStorage.removeItem('wt');draw()}
+function logout(){token='';S=null;rakF='';for(const k in LK)delete LK[k];PF=baru();M=null;H=null;KK=null;kq='';nik='';cart=[];sessionStorage.removeItem('wt');draw()}
 const nm=id=>esc(S.cabang.find(c=>c.id===id)?.nama);
 const prod=id=>S.produk.find(p=>p.id===id);
 const stok=pid=>S.stok.find(s=>s.id===cab+'|'+pid&&!s.off);
@@ -100,25 +100,26 @@ function impor(input,jenis){const f=input.files[0];input.value='';if(!f)return;a
  const rows=d.map(b=>Object.fromEntries(Object.entries(map).map(([x,n])=>[x,b[k(n)]||''])));let baru=0,lewat=0;
  for(let i=0;i<rows.length;i+=500){const r=await call(jenis==='pelanggan'?'simpanPel':'imporJatah',{cabang:cab,impor:true,rows:rows.slice(i,i+500)});baru+=r.baru;lewat+=r.lewat}
  msg(`Impor selesai: ${baru} masuk, ${lewat} dilewati`)})}
-const baru=()=>({id:'',kode:'',barcode:'',nama:'',jenis:'retail',dasar:'pcs',harga:'',stok:'',syarat:'',foto:'',lain:[]});
+const baru=()=>({id:'',kode:'',barcode:'',nama:'',jenis:'retail',dasar:'pcs',harga:'',stok:'',syarat:'',foto:'',rak:'',sisi:'',lokGudang:'',lain:[]});
 let PF=baru();
 const fotoUrl=v=>{const m=String(v).match(/\/d\/([\w-]{20,})|[?&]id=([\w-]{20,})/);return m?'https://drive.google.com/thumbnail?sz=w400&id='+(m[1]||m[2]):String(v).startsWith('https://')?v:''};
 const gambar=p=>p.foto?`<img class="av" src="${esc(p.foto)}" alt="" loading="lazy">`:`<span class="av">${esc(p.nama[0])}</span>`;
-function edit(id){const p=prod(id),d=p.satuan.find(u=>u.isi===1)||p.satuan[0];PF={...baru(),...p,dasar:d.n,harga:d.harga,stok:stok(id)?.qty??'',lain:p.satuan.filter(u=>u!==d).map(u=>({...u}))};draw();scrollTo(0,0)}
+function edit(id){const p=prod(id),d=p.satuan.find(u=>u.isi===1)||p.satuan[0];PF={...baru(),...p,dasar:d.n,harga:d.harga,stok:stok(id)?.qty??'',rak:stok(id)?.rak||'',sisi:stok(id)?.sisi||'',lokGudang:stok(id)?.lokGudang||'',lain:p.satuan.filter(u=>u!==d).map(u=>({...u}))};draw();scrollTo(0,0)}
 function simpanProduk(){const bersih=v=>String(v).replace(/[:,]/g,'').trim();
  const satuan=[[PF.dasar,1,PF.harga],...PF.lain.map(u=>[u.n,u.isi,u.harga])].map(u=>[bersih(u[0]),u[1],u[2]].join(':')).join(',');
  if(PF.harga==='')return msg('Harga wajib diisi');
- act(async()=>{await call('produk',{...PF,lain:undefined,foto:fotoUrl(PF.foto),satuan,cabang:cab});PF=baru();await load();msg('Produk disimpan')})}
+ act(async()=>{await call('produk',{...PF,lain:undefined,foto:fotoUrl(PF.foto),satuan,cabang:cab});PF=baru();for(const k in LK)delete LK[k];await load();msg('Produk disimpan')})}
 function hapusProduk(pid){confirm('Hapus produk dari cabang ini? Stoknya menjadi 0.')&&send('hapusStok',{cabang:cab,pid},'Produk dihapus')}
 const kolom=(k,label,tipe='text',kunci=false,w='')=>`<label class="${w}">${label}<input type="${tipe}" value="${esc(PF[k])}" ${kunci?'disabled':''} oninput="PF.${k}=this.value"></label>`;
 function produkView(){const adm=S.me.role==='admin',k=!adm&&!!PF.id,list=adm?S.produk:S.produk.filter(p=>stok(p.id));
  return`<div class="card"><h3>${PF.id?'Ubah produk':'Tambah produk'}</h3><div class="form">${kolom('kode','Kode (mis. SUB-05)','text',k)}${kolom('barcode','Barcode','text',k)}${kolom('nama','Nama produk','text',k,'penuh')}
 <label>Jenis<select ${k?'disabled':''} onchange="PF.jenis=this.value">${opt([['subsidi','Subsidi'],['retail','Retail']],PF.jenis)}</select></label>${kolom('dasar','Satuan dasar','text',!!PF.id)}${kolom('harga','Harga per satuan dasar','number',k)}${adm?'':kolom('stok','Stok (satuan dasar)','number')}
+${adm?'':kolom('rak','Rak nomor')+kolom('sisi','Posisi (kiri, kanan, atas, bawah)')+kolom('lokGudang','Lokasi di gudang','text',false,'penuh')}
 ${kolom('syarat','Syarat/Kuota (keterangan)','text',k,'penuh')}${kolom('foto','Link foto Google Drive','text',k,'penuh')}</div>
 ${PF.lain.map((u,i)=>`<div class="form tiga">${[['n','Satuan lain','text'],['isi','Isi (satuan dasar)','number'],['harga','Harga','number']].map(([f,l,t])=>`<label>${l}<input type="${t}" value="${esc(u[f])}" ${k?'disabled':''} oninput="PF.lain[${i}].${f}=this.value"></label>`).join('')}${k?'':`<button onclick="PF.lain.splice(${i},1);draw()">Buang satuan</button>`}</div>`).join('')}
 ${k?'<p>Data dan harga hanya diubah admin. Anda bisa mengubah stok.</p>':`<button class="w" onclick="PF.lain.push({n:'',isi:'',harga:''});draw()">+ Satuan lain (dus, sak, dll.)</button>`}
 <button class="p w" onclick="simpanProduk()">Simpan Produk</button>${PF.id?`<button class="w" onclick="PF=baru();draw()">Batal</button>`:''}</div>
-<div class="card tbl"><table><tr><th>Kode</th><th>Produk</th><th>Jenis</th><th>Harga</th>${adm?'':'<th>Stok</th>'}<th>Aksi</th></tr>${list.map(p=>{const d=p.satuan.find(u=>u.isi===1)||p.satuan[0];return`<tr><td>${esc(p.kode)}</td><td>${esc(p.nama)}</td><td><span class="tag">${esc(p.jenis||'retail')}</span></td><td>${rp(d.harga)}</td>${adm?'':`<td>${stok(p.id).qty} ${esc(d.n)}</td>`}<td><button onclick="edit('${p.id}')">Edit</button>${adm?'':` <button onclick="hapusProduk('${p.id}')">Hapus</button>`}</td></tr>`}).join('')}</table></div>`}
+<div class="card tbl"><table><tr><th>Kode</th><th>Produk</th><th>Jenis</th><th>Harga</th>${adm?'':'<th>Stok</th><th>Rak</th>'}<th>Aksi</th></tr>${list.map(p=>{const d=p.satuan.find(u=>u.isi===1)||p.satuan[0];return`<tr><td>${esc(p.kode)}</td><td>${esc(p.nama)}</td><td><span class="tag">${esc(p.jenis||'retail')}</span></td><td>${rp(d.harga)}</td>${adm?'':`<td>${stok(p.id).qty} ${esc(d.n)}</td><td>${esc(stok(p.id).rak)}</td>`}<td><button onclick="edit('${p.id}')">Edit</button>${adm?'':` <button onclick="hapusProduk('${p.id}')">Hapus</button>`}</td></tr>`}).join('')}</table></div>`}
 function statistik(ok){const per={};ok.forEach(j=>j.items.forEach(i=>per[i.nama]=(per[i.nama]||0)+i.qty*i.harga));
  const total=ok.reduce((a,j)=>a+j.total,0),maks=Math.max(1,...Object.values(per));
  return`<div class="stat">${[[rp(total),'Penjualan'],[ok.length,'Nota'],[Object.keys(per).length,'Jenis barang'],[rp(ok.length?total/ok.length:0),'Rata-rata nota']].map(([v,l])=>`<div class="card"><b>${v}</b>${l}</div>`).join('')}</div>`+
@@ -127,6 +128,12 @@ const LK={};
 function lokasi(pid,s){const k=cab+'|'+pid,v=LK[k]||={rak:s.rak||'',sisi:s.sisi||'',lokGudang:s.lokGudang||''};
  return`<div class="form">${[['rak','Rak nomor'],['sisi','Posisi (kiri, kanan, atas, bawah)'],['lokGudang','Lokasi di gudang']].map(([f,l])=>`<label class="${f==='lokGudang'?'penuh':''}">${l}<input value="${esc(v[f])}" oninput="LK['${k}'].${f}=this.value"></label>`).join('')}</div><button onclick="simpanLokasi('${pid}')">Simpan lokasi</button>`}
 function simpanLokasi(pid){send('lokasi',{cabang:cab,pid,...LK[cab+'|'+pid]},'Lokasi disimpan')}
+let rakF='';
+const rakDari=p=>String(stok(p.id).rak||'').trim();
+const namaRak=r=>/^\d+$/.test(r)?'Rak '+r:r;
+function daftarRak(){const r=[...new Set(S.produk.filter(p=>stok(p.id)).map(rakDari).filter(Boolean))].sort((x,y)=>x.localeCompare(y,'id',{numeric:true}));
+ return opt([['','Semua rak'],...r.map(x=>[x,namaRak(x)]),['-','Belum ada rak']],rakF)}
+const produkOpname=()=>S.produk.filter(p=>stok(p.id)&&(!rakF||(rakF==='-'?!rakDari(p):rakDari(p)===rakF))).sort((x,y)=>rakDari(x).localeCompare(rakDari(y),'id',{numeric:true})||x.nama.localeCompare(y.nama));
 const views={
  Pelanggan:()=>{const adm=S.me.role==='admin';setTimeout(kkRender);return`<h2>Data pelanggan ${adm?'(semua desa)':'desa '+nm(cab)}</h2>${adm?'<p>Daftar dan impor masuk ke desa yang dipilih di bagian atas.</p>':''}
 <button id="mf" class="p" onclick="$('#kf').click()">Foto KK</button> <button onclick="$('#kf2').click()">Upload foto KK</button> <button onclick="KK=kosong();kkRender()">Isi data sendiri</button>
@@ -143,8 +150,8 @@ const views={
  (M.ringkas?`<p><b>Stok sendiri:</b> awal ${M.ringkas.awal}, masuk ${M.ringkas.masuk}, keluar ${M.ringkas.keluar}, akhir ${M.ringkas.akhir}</p>`:'')+`<p>Menampilkan ${M.baris.length} dari ${M.total} catatan, terbaru di atas.</p>`+
  M.baris.map(x=>{const p=prod(x.pid);return`<div class="row"><span><b>${esc(p?.nama)}</b>: ${x.delta>0?'+':''}${x.delta} ${esc(p?.satuan.find(u=>u.isi===1)?.n)}, sisa ${x.sisa}<br><small>${esc(x.ket)}${x.pem===cab?', di gerai '+nm(x.cabang):''}<br>Oleh ${esc(x.user)}, ${new Date(x.waktu).toLocaleString('id-ID')}</small></span></div>`}).join('')+
  (M.total>M.baris.length?`<button onclick="mutasi(F.batas+200)">Muat lebih banyak</button>`:''):''),
- Opname:()=>`<h2>Stok opname</h2><p>Isi jumlah fisik. Barang yang dikosongkan semua tidak ikut dihitung.</p><input placeholder="Cari nama atau barcode" oninput="filter(this.value)">
-${S.produk.filter(p=>stok(p.id)).map(p=>{const s=stok(p.id);return`<div data-n="${esc((p.nama+' '+p.barcode).toLowerCase())}" class="card"><h3>${esc(p.nama)}</h3><div class="total">Stok sistem: ${s.qty} ${esc((p.satuan.find(u=>u.isi===1)||{}).n)}</div>${lokasi(p.id,s)}<small>${s.dihitung?`Terakhir dihitung ${new Date(s.dihitung).toLocaleDateString('id-ID')}: display ${s.display}, gudang ${s.gudang}`:'Belum pernah dihitung'}</small>${kotak(p,'d','Display')}${kotak(p,'g','Gudang')}</div>`}).join('')}
+ Opname:()=>`<h2>Stok opname</h2><p>Isi jumlah fisik. Barang yang dikosongkan semua tidak ikut dihitung.</p><label>Filter rak<select onchange="rakF=this.value;draw()">${daftarRak()}</select></label><input placeholder="Cari nama atau barcode" oninput="filter(this.value)">
+${produkOpname().map(p=>{const s=stok(p.id);return`<div data-n="${esc((p.nama+' '+p.barcode).toLowerCase())}" class="card"><h3>${esc(p.nama)}</h3><span class="tag">${rakDari(p)?esc(namaRak(rakDari(p))):'Belum ada rak'}</span><div class="total">Stok sistem: ${s.qty} ${esc((p.satuan.find(u=>u.isi===1)||{}).n)}</div>${lokasi(p.id,s)}<small>${s.dihitung?`Terakhir dihitung ${new Date(s.dihitung).toLocaleDateString('id-ID')}: display ${s.display}, gudang ${s.gudang}`:'Belum pernah dihitung'}</small>${kotak(p,'d','Display')}${kotak(p,'g','Gudang')}</div>`}).join('')}
 <input placeholder="Catatan (wajib jika ada selisih)" value="${esc(ctt)}" oninput="ctt=this.value"><button class="p" onclick="ajukan()">Simpan opname</button><h2>Riwayat opname</h2>`+riwayat(),
  Kasir:()=>`<div class="pos"><section>${katalog()}</section><section>${lines()}<div class="total">${rp(total())}</div>${berjatah()?`<input inputmode="numeric" aria-label="NIK member" placeholder="Scan kartu member / NIK" value="${esc(nik)}" oninput="nik=this.value.trim()"><button onclick="camera()">Scan kartu</button> <button onclick="cekNik()">Cek jatah</button>`:''}
 <select id="metode" onchange="metode=this.value">${opt([['Tunai','Tunai'],['QRIS','QRIS statis'],['Transfer','Transfer bank']],metode)}</select><input id="bayar" value="${esc(uang)}" oninput="uang=this.value" type="number" placeholder="Uang diterima (tunai)"><button class="p" style="width:100%" onclick="jual()">Bayar</button></section></div>`,
