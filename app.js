@@ -134,7 +134,10 @@ const namaRak=r=>/^\d+$/.test(r)?'Rak '+r:r;
 function daftarRak(){const r=[...new Set(S.produk.filter(p=>stok(p.id)).map(rakDari).filter(Boolean))].sort((x,y)=>x.localeCompare(y,'id',{numeric:true}));
  return opt([['','Semua rak'],...r.map(x=>[x,namaRak(x)]),['-','Belum ada rak']],rakF)}
 const produkOpname=()=>S.produk.filter(p=>stok(p.id)&&(!rakF||(rakF==='-'?!rakDari(p):rakDari(p)===rakF))).sort((x,y)=>rakDari(x).localeCompare(rakDari(y),'id',{numeric:true})||x.nama.localeCompare(y.nama));
+function gantiPin(){if(val('pb')!==val('pu'))return msg('Ulangan PIN baru tidak sama');send('gantiPin',{lama:val('pl'),baru:val('pb')},'PIN diganti')}
+function resetPin(i){const u=S.akun[i],pin=prompt('PIN baru untuk '+u.id+' (minimal 6 angka)');if(pin)send('akun',{user:u.id,cabang:u.cabang,pin:pin.trim()},'PIN '+u.id+' direset')}
 const views={
+ Akun:()=>`<div class="card"><h3>Ganti PIN, akun ${esc(S.me.id)}</h3>${[['pl','PIN lama'],['pb','PIN baru (minimal 6 angka)'],['pu','Ulangi PIN baru']].map(([i,l])=>`<label>${l}<input id="${i}" type="password" inputmode="numeric"></label>`).join('')}<button class="p w" onclick="gantiPin()">Simpan PIN baru</button></div>`,
  Pelanggan:()=>{const adm=S.me.role==='admin';setTimeout(kkRender);return`<h2>Data pelanggan ${adm?'(semua desa)':'desa '+nm(cab)}</h2>${adm?'<p>Daftar dan impor masuk ke desa yang dipilih di bagian atas.</p>':''}
 <div class="card"><button id="mf" class="p w" onclick="$('#kf').click()">Upload KK</button><button class="w" onclick="KK=kosong();kkRender()">Isi data sendiri</button>
 <input type="file" id="kf" accept="image/*,android/allowCamera" hidden onchange="kkStart(this.files[0]);this.value=''"></div>
@@ -168,13 +171,13 @@ ${masuk?`<input id="c${t.id}" placeholder="Catatan penerimaan"><button class="p"
   daftarSetor()},
  Cabang:()=>`<h2>Tambah desa</h2><input id="bn" placeholder="Nama desa"><input id="bu" placeholder="Username kasir" autocapitalize="off"><input id="bp" placeholder="PIN, minimal 6 digit" inputmode="numeric">
 <button class="p" onclick="send('cabang',{nama:val('bn'),user:val('bu'),pin:val('bp')},'Cabang ditambahkan')">Tambah desa</button><h2>Buat akun atau ganti PIN</h2><select id="ac" aria-label="Cabang">${opt(S.cabang.map(c=>[c.id,c.nama]))}</select><input id="au" placeholder="Username" autocapitalize="off"><input id="ap" placeholder="PIN, minimal 6 digit" inputmode="numeric">
-<button class="p" onclick="send('akun',{cabang:val('ac'),user:val('au'),pin:val('ap')},'Akun disimpan')">Simpan akun</button>${S.akun.map(u=>`<div class="row"><span>${esc(u.id)}</span>${u.cabang?nm(u.cabang):'Admin'}</div>`).join('')}`
+<button class="p" onclick="send('akun',{cabang:val('ac'),user:val('au'),pin:val('ap')},'Akun disimpan')">Simpan akun</button>${S.akun.map((u,i)=>`<div class="row"><span>${esc(u.id)}<br><small>${u.cabang?nm(u.cabang):'Admin'}</small></span><button onclick="resetPin(${i})">Reset PIN</button></div>`).join('')}`
 };
-const IKON={Kasir:'M3 4h2l2 12h11l2-8H6M9 20h.01M17 20h.01',Pelanggan:'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 7M18 15c3 .5 4 3 4 6',Produk:'M12 3l9 5v8l-9 5-9-5V8zM3 8l9 5 9-5M12 13v8',Titip:'M4 8h14l-3-3M20 16H6l3 3',Opname:'M9 4h6v3H9zM9 5H5v16h14V5h-4M8 14l3 3 5-6',Mutasi:'M12 8v4l3 2M4 12a8 8 0 102-5M4 3v5h5',Laporan:'M4 20h16M7 20v-7M12 20V5M17 20v-10',Jatah:'M4 6h16v4a2 2 0 000 4v4H4v-4a2 2 0 000-4zM10 9v6',Harga:'M3 3h8l10 10-8 8L3 11zM7.5 7.5h.01',Cabang:'M4 10v11h16V10M3 10l2-7h14l2 7zM10 21v-6h4v6'};
+const IKON={Akun:'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 4-6 8-6s8 2 8 6',Kasir:'M3 4h2l2 12h11l2-8H6M9 20h.01M17 20h.01',Pelanggan:'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 7M18 15c3 .5 4 3 4 6',Produk:'M12 3l9 5v8l-9 5-9-5V8zM3 8l9 5 9-5M12 13v8',Titip:'M4 8h14l-3-3M20 16H6l3 3',Opname:'M9 4h6v3H9zM9 5H5v16h14V5h-4M8 14l3 3 5-6',Mutasi:'M12 8v4l3 2M4 12a8 8 0 102-5M4 3v5h5',Laporan:'M4 20h16M7 20v-7M12 20V5M17 20v-10',Jatah:'M4 6h16v4a2 2 0 000 4v4H4v-4a2 2 0 000-4zM10 9v6',Harga:'M3 3h8l10 10-8 8L3 11zM7.5 7.5h.01',Cabang:'M4 10v11h16V10M3 10l2-7h14l2 7zM10 21v-6h4v6'};
 const ikon=v=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${IKON[v]}"/></svg>`;
 function menu(on){$('#dr').classList.toggle('on',on)}
 function draw(){
- const adm=S&&S.me.role==='admin',daftar=adm?['Laporan','Mutasi','Pelanggan','Jatah','Produk','Cabang']:['Kasir','Pelanggan','Produk','Titip','Opname','Mutasi','Laporan'];
+ const adm=S&&S.me.role==='admin',daftar=adm?['Laporan','Mutasi','Pelanggan','Jatah','Produk','Cabang','Akun']:['Kasir','Pelanggan','Produk','Titip','Opname','Mutasi','Laporan','Akun'];
  $('#mb').hidden=!S;
  if(!S){$('#top').innerHTML='';$('#nav').innerHTML='';menu(false);
   $('#app').innerHTML=`<div class="masuk card"><img src="${document.querySelector('header img').src}" alt=""><h3>Masuk</h3><input id="u" placeholder="Username" autocapitalize="off"><input id="p" type="password" inputmode="numeric" placeholder="PIN"><button class="p w" onclick="masuk()">Masuk</button>${API?'':'<p>Mode demo. Admin: admin / 123456. SPV: kasir1 / 111111.</p>'}</div>`;return}

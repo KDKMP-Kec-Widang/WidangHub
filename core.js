@@ -131,7 +131,7 @@ function handle(db,r){
   cek(admin,'Khusus admin');
   var nu=String(d.user).trim().toLowerCase(),ada=find(db.users,nu);
   cek(nu&&String(d.pin).length>=6,'Isi username dan PIN minimal 6 digit');
-  if(ada){cek(ada.id===me.id||ada.cabang===d.cabang,'Username sudah dipakai');ada.pin=String(d.pin);ada.tokens=[]}
+  if(ada){cek(ada.id===me.id||ada.cabang===d.cabang,'Username sudah dipakai');ada.pin=String(d.pin);ada.tokens=[];ada.salah=0;ada.kunci=0}
   else{cek(find(db.cabang,d.cabang),'Pilih cabang');db.users.push({id:nu,pin:String(d.pin),role:'kasir',cabang:d.cabang,tokens:[]})}
  }else if(r.action==='produk'){
   if(!admin)akses(d.cabang);
@@ -150,6 +150,10 @@ function handle(db,r){
    ['rak','sisi','lokGudang'].forEach(function(f){if(d[f]!==undefined)s[f]=String(d[f]).trim()});
    if(d.stok!==''){cek(+d.stok>=0,'Stok tidak boleh minus');geser(db,d.cabang,p.id,+d.stok-s.qty,'Atur stok',me.id)}
   }
+ }else if(r.action==='gantiPin'){
+  cek(String(d.lama)===String(me.pin),'PIN lama salah');
+  cek(/^\d{6,}$/.test(d.baru),'PIN baru minimal 6 angka');
+  me.pin=String(d.baru);me.tokens=[r.token];
  }else if(r.action==='lokasi'){
   akses(d.cabang);var ls=find(db.stok,d.cabang+'|'+d.pid);cek(ls,'Produk tidak ditemukan');
   ls.rak=String(d.rak||'');ls.sisi=String(d.sisi||'');ls.lokGudang=String(d.lokGudang||'');
