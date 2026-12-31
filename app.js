@@ -1,0 +1,158 @@
+// Tempel URL Web App Apps Script di sini. Kosong = mode demo (data di perangkat ini saja).
+const API='';
+const $=s=>document.querySelector(s),rp=n=>'Rp'+Math.round(n).toLocaleString('id-ID');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let token=sessionStorage.wt||'',S,tab='Kasir',cab='',cart=[],busy=false,pending={},nota,cam,ke='',metode='Tunai',uang='',hit={},ctt='',tgl=hari(),M=null,F={pid:'',dari:'',sampai:'',batas:100};
+const msg=t=>{$('#msg').textContent=t;clearTimeout(msg.t);msg.t=setTimeout(()=>$('#msg').textContent='',4000)};
+async function call(action,data){
+ // ID yang sama dipakai ulang bila permintaan yang sama dicoba lagi
+ const key=action+JSON.stringify(data||{}),id=pending[key]||=uid();
+ const req={action,data,token,client_tx_id:id,...(action==='login'?data:{})};
+ let out;
+ if(API){const r=await fetch(API,{method:'POST',body:JSON.stringify(req)});out=await r.json()}
+ else{const db=localStorage.wdb?JSON.parse(localStorage.wdb):seed();
+  try{out={ok:true,data:handle(db,req)};localStorage.wdb=JSON.stringify(db)}catch(e){out={ok:false,error:e.message}}}
+ delete pending[key];
+ if(!out.ok){if(out.error.startsWith('SESI'))logout();throw Error(out.error)}
+ if(out.data&&out.data.gagal)throw Error(out.data.gagal);
+ return out.data;
+}
+async function act(fn){
+ if(busy)return;busy=true;document.body.style.cursor='wait';
+ try{await fn()}catch(e){msg(e.message==='Failed to fetch'?'Koneksi gagal. Tekan lagi, transaksi tidak akan ganda.':e.message)}
+ busy=false;document.body.style.cursor='';
+}
+async function load(){S=await call('sync',{tgl});cab=S.me.cabang||cab||S.cabang[0]?.id;draw()}
+function logout(){token='';S=null;M=null;H=null;KK=null;kq='';nik='';cart=[];sessionStorage.removeItem('wt');draw()}
+const nm=id=>esc(S.cabang.find(c=>c.id===id)?.nama);
+const prod=id=>S.produk.find(p=>p.id===id);
+const stok=pid=>S.stok.find(s=>s.id===cab+'|'+pid);
+const opt=(a,v)=>a.map(([k,l])=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(l)}</option>`).join('');
+function add(pid,pemilik=''){const p=prod(pid),u=p.satuan[0].n,c=cart.find(x=>x.pid===pid&&x.sat===u&&x.pemilik===pemilik);c?c.qty++:cart.push({pid,sat:u,qty:1,pemilik});draw()}
+const titipan=()=>S.stok.map(s=>{const [di,pid,pem]=s.id.split('|');return{di,pid,pem,qty:s.qty}}).filter(t=>t.pem&&t.qty>0);
+function scan(code){if(tab==='Kasir'&&/^\d{16}$/.test(code)){nik=code;draw();if(berjatah())cekNik();return}
+ const p=S.produk.find(p=>p.barcode===code);
+ const sendiri=p&&stok(p.id),t=p&&tab==='Kasir'&&titipan().find(t=>t.di===cab&&t.pid===p.id);
+ sendiri&&(sendiri.qty>0||!t)?add(p.id):t?add(p.id,t.pem):msg('Barcode '+code+' belum ada di cabang ini')}
+function camera(){
+ if(cam)return;$('#cam').innerHTML='';cam=new Html5Qrcode('cam');
+ cam.start({facingMode:'environment'},{fps:10,qrbox:{width:250,height:130}},code=>{const c=cam;cam=null;c.stop().then(()=>{c.clear();scan(code)})})
+  .catch(()=>{cam=null;msg('Kamera tidak bisa dibuka. Izinkan kamera, pakai HTTPS.')});
+}
+const total=()=>cart.reduce((a,i)=>a+i.qty*prod(i.pid).satuan.find(u=>u.n===i.sat).harga,0);
+function lines(){return cart.map((i,k)=>`<div class="row"><span>${esc(prod(i.pid).nama)}${i.pemilik?'<br><small>Titipan '+nm(i.pemilik)+'</small>':''}</span>
+<input type="number" min="0" step="any" value="${i.qty}" aria-label="Jumlah" onchange="cart[${k}].qty=+this.value;draw()">
+<select aria-label="Satuan" onchange="cart[${k}].sat=this.value;draw()">${opt(prod(i.pid).satuan.map(u=>[u.n,u.n]),i.sat)}</select>
+<button aria-label="Hapus" onclick="cart.splice(${k},1);draw()">✕</button></div>`).join('')||'<p>Pilih atau pindai barang.</p>'}
+const katalog=()=>`<input placeholder="Cari nama, atau pindai barcode lalu Enter" id="cari" oninput="filter(this.value)" onkeydown="if(event.key==='Enter'&&this.value){scan(this.value.trim());$('#cari').focus()}">
+<button onclick="camera()">Pindai dengan kamera</button><div id="cam"></div><div class="grid">${S.produk.filter(p=>stok(p.id)).map(p=>`<button data-n="${esc((p.nama+' '+p.barcode).toLowerCase())}" onclick="add('${p.id}')">${esc(p.nama)}<br>${rp(p.satuan[0].harga)}/${esc(p.satuan[0].n)}<br><small>Stok ${stok(p.id).qty} ${esc(p.satuan[0].n)}</small></button>`).join('')}${tab==='Kasir'?titipan().filter(t=>t.di===cab).map(t=>{const p=prod(t.pid);return`<button data-n="${esc((p.nama+' '+p.barcode).toLowerCase())}" onclick="add('${p.id}','${t.pem}')">${esc(p.nama)}<br>${rp(p.satuan[0].harga)}/${esc(p.satuan[0].n)}<br><small>Titipan ${nm(t.pem)}: ${t.qty}</small></button>`}).join(''):''}</div>`;
+function filter(q){document.querySelectorAll('[data-n]').forEach(b=>b.hidden=!b.dataset.n.includes(q.toLowerCase()))}
+function jual(){act(async()=>{nota=await call('jual',{cabang:cab,items:cart,nik,metode:$('#metode').value,bayar:+$('#bayar').value});cart=[];uang='';nik='';await load();struk(nota)})}
+function teks(j){return`KOPERASI DESA MERAH PUTIH\n${S.cabang.find(c=>c.id===j.cabang).nama}\n${j.id}\n${new Date(j.waktu).toLocaleString('id-ID')}\n${'-'.repeat(30)}\n`+j.items.map(i=>`${i.nama}\n  ${i.qty} ${i.sat} x ${rp(i.harga)} = ${rp(i.qty*i.harga)}`).join('\n')+`\n${'-'.repeat(30)}\nTOTAL   ${rp(j.total)}\n${j.metode}   ${rp(j.bayar)}\nKembali ${rp(j.bayar-j.total)}\n\nTerima kasih`}
+function struk(j){nota=j;$('#struk').innerHTML=`<pre>${esc(teks(j))}</pre><p style="text-align:center"><button class="p" onclick="print()">Cetak</button> <button onclick="bagi()">Bagikan</button> <button onclick="$('#struk').innerHTML=''">Tutup</button></p>`}
+function bagi(){const t=teks(nota);navigator.share?navigator.share({text:t}).catch(()=>{}):open('https://wa.me/?text='+encodeURIComponent(t))}
+const val=id=>$('#'+id).value.trim();
+function send(action,data,ok){act(async()=>{await call(action,data);await load();msg(ok)})}
+function terima(id,n){send('terima',{id,qty:[...Array(n)].map((_,k)=>$('#q'+id+k).value),catatan:val('c'+id)},'Barang diterima')}
+function edit(id){const p=prod(id);$('#pn').value=p.nama;$('#pb').value=p.barcode;$('#ps').value=p.satuan.map(u=>[u.n,u.isi,u.harga].join(':')).join(',');$('#pq').value=stok(id).qty;scrollTo(0,0)}
+const kunci=(p,l,u)=>[cab,p,l,u].join('|');
+function ajukan(){
+ const items=S.produk.filter(p=>stok(p.id)).map(p=>{
+  let isi=false;const n=l=>p.satuan.reduce((t,u,k)=>{const v=hit[kunci(p.id,l,k)];if(v)isi=true;return t+(+v||0)*u.isi},0);
+  const x={pid:p.id,display:n('d'),gudang:n('g')};return isi?x:null}).filter(Boolean);
+ act(async()=>{await call('opname',{cabang:cab,items,catatan:ctt.trim()});hit={};ctt='';await load();msg('Opname disimpan, stok diperbarui')});
+}
+const kotak=(p,l,label)=>`<div class="row"><span>${label}</span>${p.satuan.map((u,k)=>`<input type="number" min="0" step="any" placeholder="${esc(u.n)}" aria-label="${label} ${esc(u.n)}" value="${esc(hit[kunci(p.id,l,k)]||'')}" oninput="hit[kunci('${p.id}','${l}',${k})]=this.value">`).join('')}</div>`;
+const riwayat=()=>S.opname.filter(o=>o.cabang===cab).reverse().map(o=>`<div style="border-bottom:3px solid var(--g);padding:8px 0"><b>${o.id}</b><br>${new Date(o.waktu).toLocaleString('id-ID')}, oleh ${esc(o.user)}
+${o.items.map(i=>`<div class="row"><span>${esc(i.nama)} (${esc(i.sat)})<br><small>Display ${i.display}, gudang ${i.gudang}, sistem ${i.sistem}</small></span><b>${i.selisih>0?'+':''}${i.selisih}</b></div>`).join('')}
+${o.catatan?'<p>Catatan: '+esc(o.catatan)+'</p>':''}</div>`).join('')||'<p>Belum ada opname.</p>';
+const tglWib=w=>new Date(Date.parse(w)+25200000).toISOString().slice(0,10);
+function rekap(){
+ return`<h2>Semua cabang</h2><input type="date" aria-label="Tanggal" value="${tgl}" onchange="tgl=this.value||hari();act(load)">`+S.cabang.map(c=>{
+  const n=S.jual.filter(j=>j.cabang===c.id&&j.tgl===tgl),ok=n.filter(j=>!j.batal),so=S.opname.filter(o=>o.cabang===c.id&&tglWib(o.waktu)===tgl),tr=S.transfer.filter(t=>(t.dari===c.id||t.ke===c.id)&&tglWib(t.waktu)===tgl);
+  return`<div class="row"><span><b>${esc(c.nama)}</b><br><small>${ok.length} nota, ${n.length-ok.length} batal, ${tr.length} titip, ${so.length} opname (${so.flatMap(o=>o.items).filter(i=>i.selisih).length} selisih)</small></span><b>${rp(ok.reduce((t,j)=>t+j.total,0))}</b><button onclick="cab='${c.id}';draw()">Rincian</button></div>`}).join('');
+}
+function harga(id){const p=prod(id);$('#hi').value=id;$('#hn').value=p.nama;$('#hs').value=p.satuan.map(u=>[u.n,u.isi,u.harga].join(':')).join(',');scrollTo(0,0)}
+function tarik(di,pid,k){send('tarik',{di,pid,qty:val('tk'+k)},'Titipan ditarik')}
+function daftarTitip(){return'<h2>Sisa titipan</h2>'+(titipan().filter(t=>t.di===cab||t.pem===cab).map((t,k)=>`<div class="row"><span>${esc(prod(t.pid).nama)}: ${t.qty}<br><small>Milik ${nm(t.pem)}, di ${nm(t.di)}</small></span>${t.pem===cab&&S.me.role!=='admin'?`<input id="tk${k}" type="number" step="any" value="${t.qty}" aria-label="Jumlah ditarik"><button onclick="tarik('${t.di}','${t.pid}',${k})">Tarik</button>`:''}</div>`).join('')||'<p>Tidak ada titipan.</p>')}
+function daftarSetor(){return'<h2>Setoran titip jual</h2>'+(S.setor.filter(x=>x.di===cab||x.milik===cab).map(x=>`<div class="row"><span>${x.tgl}<br><small>${nm(x.di)} setor ke ${nm(x.milik)}</small></span><b>${rp(x.total)}</b></div>`).join('')||'<p>Belum ada penjualan titipan.</p>')}
+function mutasi(batas=100){F.batas=batas;act(async()=>{M={cab,...await call('mutasi',{cabang:cab,...F})};draw()})}
+let nik='',KK=null,H=null,kq='';
+const berjatah=()=>cart.some(i=>S.aturan.some(x=>x.id===i.pid));
+const cekNik=()=>act(async()=>{msg((await call('cek',{cabang:cab,nik,items:cart})).pesan)});
+const kosong=()=>({cabang:cab,kk:'',alamat:'',rt:'',rw:'',rows:[{nik:'',nama:''}]});
+function kkFinish(text){const p=parseKK(text);KK={cabang:cab,kk:p.kk,alamat:p.alamat,rt:p.rt,rw:p.rw,rows:p.members.map(m=>({nik:m.nik,nama:m.nama}))};if(!KK.rows.length)KK.rows=[{nik:'',nama:''}];kkSt('Selesai. Periksa dan koreksi sebelum menyimpan.','ok');kkRender()}
+const isian=(label,v,set,num)=>`<label>${label}<input ${num?'inputmode="numeric"':''} value="${esc(v)}" oninput="${set}=this.value"></label>`;
+function kkRender(){const e=$('#kres');if(!e||!KK)return;
+ e.innerHTML=`<h3>Data keluarga, desa ${nm(KK.cabang)}</h3>${isian('No KK',KK.kk,'KK.kk',1)}${isian('Alamat',KK.alamat,'KK.alamat')}${isian('RT',KK.rt,'KK.rt',1)}${isian('RW',KK.rw,'KK.rw',1)}`+
+ KK.rows.map((r,k)=>`<div class="row"><span>${isian('Nama',r.nama,`KK.rows[${k}].nama`)}${isian('NIK',r.nik,`KK.rows[${k}].nik`,1)}</span><button aria-label="Hapus" onclick="KK.rows.splice(${k},1);kkRender()">✕</button></div>`).join('')+
+ `<button onclick="KK.rows.push({nik:'',nama:''});kkRender()">+ Anggota Keluarga</button> <button class="p" onclick="simpanKK()">Simpan</button>`}
+function simpanKK(){const k=KK;act(async()=>{await call('simpanPel',{cabang:k.cabang,rows:k.rows.map(r=>({nik:r.nik.trim(),nama:r.nama,kk:k.kk.trim(),alamat:k.alamat,rt:k.rt,rw:k.rw}))});KK=null;$('#kres').innerHTML='';msg('Data pelanggan disimpan')})}
+function cari(){act(async()=>{H={cab,...await call('cari',{q:kq})};draw()})}
+function ubah(n){const c=H.baris.find(x=>x.id===n);KK={cabang:c.cabang,kk:c.kk,alamat:c.alamat,rt:c.rt,rw:c.rw,rows:[{nik:c.id,nama:c.nama}]};kkRender();$('#kres').scrollIntoView()}
+function hapus(n){confirm('Hapus pelanggan ini?')&&act(async()=>{await call('hapusPel',{nik:n});H=null;await load();msg('Dihapus')})}
+function kartu(list){$('#struk').innerHTML=`<p><button class="p" onclick="print()">Cetak kartu</button> <button onclick="$('#struk').innerHTML=''">Tutup</button></p><div class="kartu">${list.map(c=>`<div class="cd"><b>KARTU MEMBER, Desa ${nm(c.cabang)}</b><h3>${esc(c.nama)}</h3><small>${esc(c.alamat)} RT ${esc(c.rt)} RW ${esc(c.rw)}</small>${barcode(c.id)}</div>`).join('')}</div>`}
+function unduh(jenis){act(async()=>{const r=await call('ekspor',{jenis});const sel=v=>/^\d{12,}$/.test(v)?`="${v}"`:`"${String(v??'').replace(/^([=+\-@])/,"'$1").replace(/"/g,'""')}"`;
+ const l=document.createElement('a');l.href=URL.createObjectURL(new Blob(['\ufeff'+r.map(b=>b.map(sel).join(';')).join('\r\n')],{type:'text/csv'}));l.download=jenis+'_'+hari()+'.csv';l.click()})}
+function bacaCsv(t){t=t.replace(/^\ufeff/,'').replace(/="(\d+)"/g,'$1');const d=[';',',','\t'].sort((x,y)=>t.split('\n')[0].split(y).length-t.split('\n')[0].split(x).length)[0];
+ const out=[];let b=[],v='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){v+='"';i++}else q=false}else v+=c}else if(c==='"')q=true;else if(c===d){b.push(v.trim());v=''}else if(c==='\n'){b.push(v.trim());out.push(b);b=[];v=''}else v+=c}
+ if(v||b.length){b.push(v.trim());out.push(b)}return out.filter(x=>x.some(Boolean))}
+function impor(input,jenis){const f=input.files[0];input.value='';if(!f)return;act(async()=>{const [h,...d]=bacaCsv(await f.text()),k=n=>h.findIndex(x=>x.toLowerCase()===n.toLowerCase());
+ const map=jenis==='pelanggan'?{nik:'NIK',kk:'No KK',nama:'Nama',alamat:'Alamat',rt:'RT',rw:'RW'}:{tgl:'Tanggal',prod:'Produk',nik:'NIK',qty:'Jumlah'};
+ if(Object.values(map).some(n=>k(n)<0))throw Error('Kolom wajib: '+Object.values(map).join(', '));
+ const rows=d.map(b=>Object.fromEntries(Object.entries(map).map(([x,n])=>[x,b[k(n)]||''])));let baru=0,lewat=0;
+ for(let i=0;i<rows.length;i+=500){const r=await call(jenis==='pelanggan'?'simpanPel':'imporJatah',{cabang:cab,impor:true,rows:rows.slice(i,i+500)});baru+=r.baru;lewat+=r.lewat}
+ msg(`Impor selesai: ${baru} masuk, ${lewat} dilewati`)})}
+const views={
+ Pelanggan:()=>{const adm=S.me.role==='admin';setTimeout(kkRender);return`<h2>Data pelanggan ${adm?'(semua desa)':'desa '+nm(cab)}</h2>${adm?'<p>Daftar dan impor masuk ke desa yang dipilih di bagian atas.</p>':''}
+<button id="mf" class="p" onclick="$('#kf').click()">Foto KK</button> <button onclick="$('#kf2').click()">Upload foto KK</button> <button onclick="KK=kosong();kkRender()">Isi data sendiri</button>
+<input type="file" id="kf" accept="image/*" capture="environment" hidden onchange="kkStart(this.files[0])"><input type="file" id="kf2" accept="image/*" hidden onchange="kkStart(this.files[0])">
+<div id="kst"></div><div id="kpg" hidden><i></i></div><img id="kim" alt="" style="max-width:100%;max-height:220px;display:none"><div id="kw"></div><div id="kraw"></div><div id="kres"></div>
+<h3>Ekspor dan impor (CSV)</h3><button onclick="unduh('pelanggan')">Ekspor pelanggan</button> <button onclick="unduh('jatah')">Ekspor riwayat jatah</button>
+<label>Impor pelanggan<input type="file" accept=".csv" onchange="impor(this,'pelanggan')"></label>${adm?`<label>Impor riwayat jatah<input type="file" accept=".csv" onchange="impor(this,'jatah')"></label>`:''}
+<h3>Cari</h3><input placeholder="Nama, NIK, atau No KK" value="${esc(kq)}" oninput="kq=this.value" onkeydown="if(event.key==='Enter')cari()"><button class="p" onclick="cari()">Cari</button>`+
+ (H?`<p>${H.total} data, tampil ${H.baris.length}. <button onclick="kartu(H.baris)">Kartu semua yang tampil</button></p>`+H.baris.map(c=>`<div class="row"><span><b>${esc(c.nama)}</b><br><small>NIK ${esc(c.id)}<br>KK ${esc(c.kk)}<br>${esc(c.alamat)} RT ${esc(c.rt)} RW ${esc(c.rw)}, desa ${nm(c.cabang)}</small></span><button onclick="ubah('${c.id}')">Ubah</button><button onclick="hapus('${c.id}')">Hapus</button><button onclick="kartu(H.baris.filter(x=>x.id==='${c.id}'))">Kartu</button></div>`).join(''):'')},
+ Jatah:()=>`<h2>Aturan jatah subsidi</h2><input id="jn" placeholder="Nama produk"><select id="jd"><option value="KK">Per KK</option><option value="NIK">Per NIK</option></select><input id="jp" type="number" placeholder="Periode (hari), 0 = nonaktif"><input id="jm" type="number" placeholder="Maksimal per periode"><input id="js" placeholder="Satuan:isi:harga (hanya untuk produk baru)">
+<button class="p" onclick="send('aturan',{nama:val('jn'),dasar:val('jd'),per:val('jp'),maks:val('jm'),satuan:val('js')},'Aturan disimpan')">Simpan aturan</button>${S.aturan.map(x=>`<div class="row"><span>${esc(prod(x.id).nama)}: maks ${x.maks} per ${x.dasar} tiap ${x.per} hari</span></div>`).join('')}`,
+ Mutasi:()=>`<h2>Mutasi produk ${nm(cab)}</h2><select aria-label="Produk" onchange="F.pid=this.value">${opt([['','Semua produk'],...S.produk.map(p=>[p.id,p.nama])],F.pid)}</select>
+<label>Dari tanggal<input type="date" value="${F.dari}" onchange="F.dari=this.value"></label><label>Sampai tanggal<input type="date" value="${F.sampai}" onchange="F.sampai=this.value"></label><p>Kosongkan tanggal untuk melihat dari awal sampai sekarang.</p><button class="p" onclick="mutasi()">Tampilkan</button>`+(M&&M.cab===cab?
+ (M.ringkas?`<p><b>Stok sendiri:</b> awal ${M.ringkas.awal}, masuk ${M.ringkas.masuk}, keluar ${M.ringkas.keluar}, akhir ${M.ringkas.akhir}</p>`:'')+`<p>Menampilkan ${M.baris.length} dari ${M.total} catatan, terbaru di atas.</p>`+
+ M.baris.map(x=>{const p=prod(x.pid);return`<div class="row"><span><b>${esc(p?.nama)}</b>: ${x.delta>0?'+':''}${x.delta} ${esc(p?.satuan.find(u=>u.isi===1)?.n)}, sisa ${x.sisa}<br><small>${esc(x.ket)}${x.pem===cab?', di gerai '+nm(x.cabang):''}<br>Oleh ${esc(x.user)}, ${new Date(x.waktu).toLocaleString('id-ID')}</small></span></div>`}).join('')+
+ (M.total>M.baris.length?`<button onclick="mutasi(F.batas+200)">Muat lebih banyak</button>`:''):''),
+ Harga:()=>`<h2>Ubah harga (berlaku di semua cabang)</h2><input id="hi" type="hidden"><input id="hn" placeholder="Nama produk"><input id="hs" placeholder="Satuan:isi:harga">
+<button class="p" onclick="send('harga',{id:val('hi'),nama:val('hn'),satuan:val('hs')},'Harga disimpan')">Simpan harga</button>
+${S.produk.map(p=>`<div class="row"><span>${esc(p.nama)}: ${p.satuan.map(u=>rp(u.harga)+'/'+esc(u.n)).join(', ')}</span><button onclick="harga('${p.id}')">Ubah</button></div>`).join('')}`,
+ Opname:()=>`<h2>Stok opname</h2><p>Isi jumlah fisik. Barang yang dikosongkan semua tidak ikut dihitung.</p><input placeholder="Cari nama atau barcode" oninput="filter(this.value)">
+${S.produk.filter(p=>stok(p.id)).map(p=>{const s=stok(p.id);return`<div data-n="${esc((p.nama+' '+p.barcode).toLowerCase())}" style="padding:8px 0"><b>${esc(p.nama)}</b><br><small>${s.dihitung?`Terakhir dihitung ${new Date(s.dihitung).toLocaleDateString('id-ID')}: display ${s.display}, gudang ${s.gudang}`:'Belum pernah dihitung'}</small>${kotak(p,'d','Display')}${kotak(p,'g','Gudang')}</div>`}).join('')}
+<input placeholder="Catatan (wajib jika ada selisih)" value="${esc(ctt)}" oninput="ctt=this.value"><button class="p" onclick="ajukan()">Simpan opname</button><h2>Riwayat opname</h2>`+riwayat(),
+ Kasir:()=>`<div class="pos"><section>${katalog()}</section><section>${lines()}<div class="total">${rp(total())}</div>${berjatah()?`<input inputmode="numeric" aria-label="NIK member" placeholder="Scan kartu member / NIK" value="${esc(nik)}" oninput="nik=this.value.trim()"><button onclick="camera()">Scan kartu</button> <button onclick="cekNik()">Cek jatah</button>`:''}
+<select id="metode" onchange="metode=this.value">${opt([['Tunai','Tunai'],['QRIS','QRIS statis'],['Transfer','Transfer bank']],metode)}</select><input id="bayar" value="${esc(uang)}" oninput="uang=this.value" type="number" placeholder="Uang diterima (tunai)"><button class="p" style="width:100%" onclick="jual()">Bayar</button></section></div>`,
+ Produk:()=>`<h2>Tambah atau ubah produk</h2><input id="pn" placeholder="Nama produk"><input id="pb" placeholder="Barcode (boleh kosong)"><input id="ps" placeholder="Satuan:isi:harga, mis. pcs:1:3500,dus:40:132000"><input id="pq" type="number" step="any" placeholder="Stok cabang ini, dalam satuan terkecil">
+<button class="p" onclick="send('produk',{cabang:cab,nama:val('pn'),barcode:val('pb'),satuan:val('ps'),stok:val('pq')},'Produk disimpan')">Simpan produk</button>
+${S.produk.filter(p=>stok(p.id)).map(p=>`<div class="row"><span>${esc(p.nama)}: ${stok(p.id).qty} ${esc(p.satuan[0].n)}</span><button onclick="edit('${p.id}')">Ubah</button></div>`).join('')}`,
+ Titip:()=>`<div class="pos"><section><h2>Titip barang</h2>${katalog()}</section><section>${lines()}<select id="ke" onchange="ke=this.value">${opt(S.cabang.filter(c=>c.id!==cab).map(c=>[c.id,c.nama]),ke)}</select>
+<button class="p" onclick="act(async()=>{await call('draft',{dari:cab,ke:val('ke'),items:cart});cart=[];await load();msg('Draft disimpan')})">Simpan draft</button></section></div><h2>Riwayat titip</h2>`+
+ S.transfer.filter(t=>t.dari===cab||(t.ke===cab&&t.status!=='DRAFT')).reverse().map(t=>{const masuk=t.ke===cab&&t.status==='IN_TRANSIT';return`<div style="border-bottom:3px solid var(--g);padding:8px 0"><b>${t.id}: ${t.status}</b><br>${nm(t.dari)} ke ${nm(t.ke)}
+${t.items.map((i,k)=>`<div class="row"><span>${esc(i.nama)}: ${i.qty} ${esc(i.sat)}${i.selisih?' (selisih '+i.selisih+')':''}</span>${masuk?`<input id="q${t.id+k}" type="number" step="any" value="${i.qty}" aria-label="Jumlah diterima">`:''}</div>`).join('')}
+${t.catatan?'<p>Catatan: '+esc(t.catatan)+'</p>':''}${t.status==='DRAFT'?`<button class="p" onclick="send('kirim',{id:'${t.id}'},'Barang dikirim')">Kirim</button>`:''}
+${masuk?`<input id="c${t.id}" placeholder="Catatan penerimaan"><button class="p" onclick="terima('${t.id}',${t.items.length})">Terima titipan</button>`:''}</div>`}).join('')+daftarTitip(),
+ Laporan:()=>{const adm=S.me.role==='admin',hariIni=S.jual.filter(j=>j.cabang===cab&&j.tgl===(adm?tgl:hari())),ok=hariIni.filter(j=>!j.batal);
+  return(adm?rekap():'')+`<h2>${adm?'Rincian '+nm(cab)+', '+tgl:'Penjualan hari ini'}</h2><div class="total">${rp(ok.reduce((a,j)=>a+j.total,0))}</div><p>${ok.length} nota. ${['Tunai','QRIS','Transfer'].map(m=>m+' '+rp(ok.filter(j=>j.metode===m).reduce((a,j)=>a+j.total,0))).join(', ')}</p>`+
+  hariIni.reverse().map(j=>`<div class="row"><span>${j.id}<br>${rp(j.total)} ${j.batal?'(BATAL)':''}</span><button onclick='struk(S.jual.find(x=>x.id==="${j.id}"))'>Struk</button>${!adm&&!j.batal?`<button onclick="confirm('Batalkan nota ini?')&&send('batal',{id:'${j.id}'},'Nota dibatalkan')">Batal</button>`:''}</div>`).join('')+(adm?'<h2>Opname</h2>'+riwayat()+daftarTitip()+'<h2>Riwayat titip</h2>'+S.transfer.filter(t=>t.dari===cab||t.ke===cab).reverse().map(t=>`<div class="row"><span>${t.id}: ${t.status}<br><small>${nm(t.dari)} ke ${nm(t.ke)}, ${t.items.map(i=>esc(i.nama)+' '+i.qty+' '+esc(i.sat)).join(', ')}</small></span></div>`).join(''):'')+
+  daftarSetor()},
+ Cabang:()=>`<h2>Tambah desa</h2><input id="bn" placeholder="Nama desa"><input id="bu" placeholder="Username kasir" autocapitalize="off"><input id="bp" placeholder="PIN, minimal 6 digit" inputmode="numeric">
+<button class="p" onclick="send('cabang',{nama:val('bn'),user:val('bu'),pin:val('bp')},'Cabang ditambahkan')">Tambah desa</button><h2>Buat akun atau ganti PIN</h2><select id="ac" aria-label="Cabang">${opt(S.cabang.map(c=>[c.id,c.nama]))}</select><input id="au" placeholder="Username" autocapitalize="off"><input id="ap" placeholder="PIN, minimal 6 digit" inputmode="numeric">
+<button class="p" onclick="send('akun',{cabang:val('ac'),user:val('au'),pin:val('ap')},'Akun disimpan')">Simpan akun</button>${S.akun.map(u=>`<div class="row"><span>${esc(u.id)}</span>${u.cabang?nm(u.cabang):'Admin'}</div>`).join('')}`
+};
+function draw(){
+ if(S&&S.me.role==='admin'&&!['Laporan','Mutasi','Pelanggan','Jatah','Harga','Cabang'].includes(tab))tab='Laporan';
+ if(!S){$('#top').innerHTML='<b>Widang Hub POS</b>';$('#nav').innerHTML='';
+  $('#app').innerHTML=`<div style="max-width:340px;margin:32px auto"><h2>Masuk</h2><input id="u" placeholder="Username" autocapitalize="off"><input id="p" type="password" inputmode="numeric" placeholder="PIN"><button class="p" style="width:100%" onclick="masuk()">Masuk</button>${API?'':'<p>Mode demo. Admin: admin / 1234. SPV: kasir1 / 1111.</p>'}</div>`;return}
+ if(cam){cam.stop().catch(()=>{});cam=null}
+ $('#top').innerHTML=`<b>Widang POS</b>${S.me.role==='admin'?`<select aria-label="Cabang" onchange="cab=this.value;cart=[];draw()">${opt(S.cabang.map(c=>[c.id,c.nama]),cab)}</select>`:nm(cab)}<button onclick="act(load)">Muat ulang</button><button onclick="logout()">Keluar</button>`;
+ $('#nav').innerHTML=(S.me.role==='admin'?['Laporan','Mutasi','Pelanggan','Jatah','Harga','Cabang']:['Kasir','Pelanggan','Produk','Titip','Opname','Mutasi','Laporan']).map(v=>`<button class="${v===tab?'p':''}" onclick="tab='${v}';cart=[];draw()">${v}</button>`).join('');
+ $('#app').innerHTML=views[tab]();
+}
+function masuk(){act(async()=>{token=(await call('login',{user:val('u'),pin:val('p')})).token;sessionStorage.wt=token;tab='Kasir';cab='';tgl=hari();await load();if(S.me.role==='admin'){tab='Laporan';draw()}})}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+draw();if(token)act(load);
