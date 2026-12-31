@@ -149,6 +149,9 @@ function handle(db,r){
    s.off=false;
    if(d.stok!==''){cek(+d.stok>=0,'Stok tidak boleh minus');geser(db,d.cabang,p.id,+d.stok-s.qty,'Atur stok',me.id)}
   }
+ }else if(r.action==='lokasi'){
+  akses(d.cabang);var ls=find(db.stok,d.cabang+'|'+d.pid);cek(ls,'Produk tidak ditemukan');
+  ls.rak=String(d.rak||'');ls.sisi=String(d.sisi||'');ls.lokGudang=String(d.lokGudang||'');
  }else if(r.action==='hapusStok'){
   akses(d.cabang);var hs=find(db.stok,d.cabang+'|'+d.pid);cek(hs,'Produk tidak ditemukan');
   if(hs.qty)geser(db,d.cabang,d.pid,-hs.qty,'Hapus dari daftar',me.id);hs.off=true;

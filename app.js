@@ -38,7 +38,7 @@ function camera(){
   .catch(()=>{cam=null;msg('Kamera tidak bisa dibuka. Izinkan kamera, pakai HTTPS.')});
 }
 const total=()=>cart.reduce((a,i)=>a+i.qty*prod(i.pid).satuan.find(u=>u.n===i.sat).harga,0);
-function lines(){return cart.map((i,k)=>`<div class="row"><span>${esc(prod(i.pid).nama)}${i.pemilik?'<br><small>Titipan '+nm(i.pemilik)+'</small>':''}</span>
+function lines(){return cart.map((i,k)=>`<div class="row item"><span>${esc(prod(i.pid).nama)}${i.pemilik?'<br><small>Titipan '+nm(i.pemilik)+'</small>':''}</span>
 <input type="number" min="0" step="any" value="${i.qty}" aria-label="Jumlah" onchange="cart[${k}].qty=+this.value;draw()">
 <select aria-label="Satuan" onchange="cart[${k}].sat=this.value;draw()">${opt(prod(i.pid).satuan.map(u=>[u.n,u.n]),i.sat)}</select>
 <button aria-label="Hapus" onclick="cart.splice(${k},1);draw()">✕</button></div>`).join('')||'<p>Pilih atau pindai barang.</p>'}
@@ -123,6 +123,10 @@ function statistik(ok){const per={};ok.forEach(j=>j.items.forEach(i=>per[i.nama]
  const total=ok.reduce((a,j)=>a+j.total,0),maks=Math.max(1,...Object.values(per));
  return`<div class="stat">${[[rp(total),'Penjualan'],[ok.length,'Nota'],[Object.keys(per).length,'Jenis barang'],[rp(ok.length?total/ok.length:0),'Rata-rata nota']].map(([v,l])=>`<div class="card"><b>${v}</b>${l}</div>`).join('')}</div>`+
  (ok.length?`<div class="card"><h3>Per produk</h3>${Object.entries(per).sort((a,b)=>b[1]-a[1]).map(([n,v])=>`<div class="bar"><span>${esc(n)}</span><b>${rp(v)}</b><i style="width:${v/maks*100}%"></i></div>`).join('')}</div>`:'')}
+const LK={};
+function lokasi(pid,s){const k=cab+'|'+pid,v=LK[k]||={rak:s.rak||'',sisi:s.sisi||'',lokGudang:s.lokGudang||''};
+ return`<div class="form">${[['rak','Rak nomor'],['sisi','Posisi (kiri, kanan, atas, bawah)'],['lokGudang','Lokasi di gudang']].map(([f,l])=>`<label class="${f==='lokGudang'?'penuh':''}">${l}<input value="${esc(v[f])}" oninput="LK['${k}'].${f}=this.value"></label>`).join('')}</div><button onclick="simpanLokasi('${pid}')">Simpan lokasi</button>`}
+function simpanLokasi(pid){send('lokasi',{cabang:cab,pid,...LK[cab+'|'+pid]},'Lokasi disimpan')}
 const views={
  Pelanggan:()=>{const adm=S.me.role==='admin';setTimeout(kkRender);return`<h2>Data pelanggan ${adm?'(semua desa)':'desa '+nm(cab)}</h2>${adm?'<p>Daftar dan impor masuk ke desa yang dipilih di bagian atas.</p>':''}
 <button id="mf" class="p" onclick="$('#kf').click()">Foto KK</button> <button onclick="$('#kf2').click()">Upload foto KK</button> <button onclick="KK=kosong();kkRender()">Isi data sendiri</button>
@@ -140,7 +144,7 @@ const views={
  M.baris.map(x=>{const p=prod(x.pid);return`<div class="row"><span><b>${esc(p?.nama)}</b>: ${x.delta>0?'+':''}${x.delta} ${esc(p?.satuan.find(u=>u.isi===1)?.n)}, sisa ${x.sisa}<br><small>${esc(x.ket)}${x.pem===cab?', di gerai '+nm(x.cabang):''}<br>Oleh ${esc(x.user)}, ${new Date(x.waktu).toLocaleString('id-ID')}</small></span></div>`}).join('')+
  (M.total>M.baris.length?`<button onclick="mutasi(F.batas+200)">Muat lebih banyak</button>`:''):''),
  Opname:()=>`<h2>Stok opname</h2><p>Isi jumlah fisik. Barang yang dikosongkan semua tidak ikut dihitung.</p><input placeholder="Cari nama atau barcode" oninput="filter(this.value)">
-${S.produk.filter(p=>stok(p.id)).map(p=>{const s=stok(p.id);return`<div data-n="${esc((p.nama+' '+p.barcode).toLowerCase())}" style="padding:8px 0"><b>${esc(p.nama)}</b><br><small>${s.dihitung?`Terakhir dihitung ${new Date(s.dihitung).toLocaleDateString('id-ID')}: display ${s.display}, gudang ${s.gudang}`:'Belum pernah dihitung'}</small>${kotak(p,'d','Display')}${kotak(p,'g','Gudang')}</div>`}).join('')}
+${S.produk.filter(p=>stok(p.id)).map(p=>{const s=stok(p.id);return`<div data-n="${esc((p.nama+' '+p.barcode).toLowerCase())}" class="card"><h3>${esc(p.nama)}</h3><div class="total">Stok sistem: ${s.qty} ${esc((p.satuan.find(u=>u.isi===1)||{}).n)}</div>${lokasi(p.id,s)}<small>${s.dihitung?`Terakhir dihitung ${new Date(s.dihitung).toLocaleDateString('id-ID')}: display ${s.display}, gudang ${s.gudang}`:'Belum pernah dihitung'}</small>${kotak(p,'d','Display')}${kotak(p,'g','Gudang')}</div>`}).join('')}
 <input placeholder="Catatan (wajib jika ada selisih)" value="${esc(ctt)}" oninput="ctt=this.value"><button class="p" onclick="ajukan()">Simpan opname</button><h2>Riwayat opname</h2>`+riwayat(),
  Kasir:()=>`<div class="pos"><section>${katalog()}</section><section>${lines()}<div class="total">${rp(total())}</div>${berjatah()?`<input inputmode="numeric" aria-label="NIK member" placeholder="Scan kartu member / NIK" value="${esc(nik)}" oninput="nik=this.value.trim()"><button onclick="camera()">Scan kartu</button> <button onclick="cekNik()">Cek jatah</button>`:''}
 <select id="metode" onchange="metode=this.value">${opt([['Tunai','Tunai'],['QRIS','QRIS statis'],['Transfer','Transfer bank']],metode)}</select><input id="bayar" value="${esc(uang)}" oninput="uang=this.value" type="number" placeholder="Uang diterima (tunai)"><button class="p" style="width:100%" onclick="jual()">Bayar</button></section></div>`,
