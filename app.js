@@ -140,8 +140,14 @@ function daftarRak(){const r=[...new Set(S.produk.filter(p=>stok(p.id)).map(rakD
 const produkOpname=()=>S.produk.filter(p=>stok(p.id)&&(!rakF||(rakF==='-'?!rakDari(p):rakDari(p)===rakF))).sort((x,y)=>rakDari(x).localeCompare(rakDari(y),'id',{numeric:true})||x.nama.localeCompare(y.nama));
 function gantiPin(){if(val('pb')!==val('pu'))return msg('Ulangan PIN baru tidak sama');send('gantiPin',{lama:val('pl'),baru:val('pb')},'PIN diganti')}
 function resetPin(i){const u=S.akun[i],pin=prompt('PIN baru untuk '+u.id+' (minimal 6 angka)');if(pin)send('akun',{user:u.id,cabang:u.cabang,pin:pin.trim()},'PIN '+u.id+' direset')}
+let IN={};
+function kartuKatalog(){const c=S.cabang.find(x=>x.id===cab);if(!c)return'';
+ if(IN.id!==c.id)IN={id:c.id,wa:c.wa||'',alamat:c.alamat||'',jam:c.jam||'',pengumuman:c.pengumuman||''};
+ const link=new URL('katalog.html?desa='+slugDesa(c.nama),location.href).href;
+ return`<div class="card"><h3>Katalog desa ${esc(c.nama)}</h3><input readonly value="${esc(link)}" onclick="this.select()"><button class="w" onclick="bagikan('${esc(link)}')">Bagikan link</button>${[['wa','Nomor WhatsApp'],['alamat','Alamat'],['jam','Jam buka'],['pengumuman','Pengumuman']].map(([f,l])=>`<label>${l}<input value="${esc(IN[f])}" oninput="IN.${f}=this.value"></label>`).join('')}<button class="p w" onclick="send('info',{...IN,cabang:cab},'Info katalog disimpan')">Simpan info katalog</button></div>`}
+function bagikan(u){navigator.share?navigator.share({url:u}).catch(()=>{}):open('https://wa.me/?text='+encodeURIComponent(u))}
 const views={
- Akun:()=>`<div class="card"><h3>Ganti PIN, akun ${esc(S.me.id)}</h3>${[['pl','PIN lama'],['pb','PIN baru (minimal 6 angka)'],['pu','Ulangi PIN baru']].map(([i,l])=>`<label>${l}<input id="${i}" type="password" inputmode="numeric"></label>`).join('')}<button class="p w" onclick="gantiPin()">Simpan PIN baru</button></div>`,
+ Akun:()=>`<div class="card"><h3>Ganti PIN, akun ${esc(S.me.id)}</h3>${[['pl','PIN lama'],['pb','PIN baru (minimal 6 angka)'],['pu','Ulangi PIN baru']].map(([i,l])=>`<label>${l}<input id="${i}" type="password" inputmode="numeric"></label>`).join('')}<button class="p w" onclick="gantiPin()">Simpan PIN baru</button></div>`+kartuKatalog(),
  Pelanggan:()=>{const adm=S.me.role==='admin';setTimeout(kkRender);return`<h2>Data pelanggan ${adm?'(semua desa)':'desa '+nm(cab)}</h2>${adm?'<p>Daftar dan impor masuk ke desa yang dipilih di bagian atas.</p>':''}
 <div class="card"><button id="mf" class="p w" onclick="$('#kf').click()">Upload KK</button><button class="w" onclick="KK=kosong();kkRender()">Isi data sendiri</button>
 <input type="file" id="kf" accept="image/*,android/allowCamera" hidden onchange="kkStart(this.files[0]);this.value=''"></div>

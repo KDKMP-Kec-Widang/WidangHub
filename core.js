@@ -63,6 +63,16 @@ function cekJatah(db,cab,nik,items){
   return{pid:pid,qty:q,kk:c.kk,nama:c.nama};
  });
 }
+function slugDesa(n){return String(n).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')}
+// Data publik: hanya info gerai dan produk. Tidak memuat warga, penjualan, atau akun.
+function katalogPublik(db,slug){
+ var daftar=db.cabang.map(function(c){return{nama:c.nama,slug:slugDesa(c.nama)}});
+ var c=db.cabang.filter(function(x){return slugDesa(x.nama)===slug})[0];
+ if(!c)return{daftar:daftar};
+ var jml={};db.stok.forEach(function(s){var p=s.id.split('|');if(p[0]===c.id&&!s.off)jml[p[1]]=(jml[p[1]]||0)+s.qty});
+ return{desa:c.nama,info:{wa:c.wa||'',alamat:c.alamat||'',jam:c.jam||'',pengumuman:c.pengumuman||''},
+  produk:db.produk.filter(function(p){return p.id in jml}).map(function(p){return{nama:p.nama,jenis:p.jenis||'retail',syarat:p.syarat||'',foto:p.foto||'',satuan:p.satuan,stok:Math.round(jml[p.id]*1000)/1000}})};
+}
 function handle(db,r){
  TABLES.forEach(function(t){db[t]=db[t]||[]});
  if(r.action==='login'){
@@ -154,6 +164,9 @@ function handle(db,r){
   cek(String(d.lama)===String(me.pin),'PIN lama salah');
   cek(/^\d{6,}$/.test(d.baru),'PIN baru minimal 6 angka');
   me.pin=String(d.baru);me.tokens=[r.token];
+ }else if(r.action==='info'){
+  var ic=find(db.cabang,d.cabang);cek(ic&&(admin||me.cabang===ic.id),'Tidak punya akses ke desa ini');
+  ['wa','alamat','jam','pengumuman'].forEach(function(f){ic[f]=String(d[f]||'').trim().slice(0,300)});
  }else if(r.action==='lokasi'){
   akses(d.cabang);var ls=find(db.stok,d.cabang+'|'+d.pid);cek(ls,'Produk tidak ditemukan');
   ls.rak=String(d.rak||'');ls.sisi=String(d.sisi||'');ls.lokGudang=String(d.lokGudang||'');
