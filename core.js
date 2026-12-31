@@ -32,7 +32,7 @@ function geser(db,cab,pid,delta,ket,user,pem){
  if(!s){s={id:id,qty:0};db.stok.push(s)}
  var q=Math.round((s.qty+delta)*1000)/1000;
  cek(q>=0,'Stok '+find(db.produk,pid).nama+' tidak cukup (sisa '+s.qty+')');
- s.qty=q;db.log.push({waktu:new Date().toISOString(),cabang:cab,pid:pid,delta:delta,sisa:q,ket:ket,user:user,pem:pem||''});
+ s.qty=q;if(delta>0)s.off=false;db.log.push({waktu:new Date().toISOString(),cabang:cab,pid:pid,delta:delta,sisa:q,ket:ket,user:user,pem:pem||''});
 }
 function barang(db,items){
  cek(items&&items.length,'Barang masih kosong');
@@ -133,20 +133,25 @@ function handle(db,r){
   cek(nu&&String(d.pin).length>=6,'Isi username dan PIN minimal 6 digit');
   if(ada){cek(ada.id===me.id||ada.cabang===d.cabang,'Username sudah dipakai');ada.pin=String(d.pin);ada.tokens=[]}
   else{cek(find(db.cabang,d.cabang),'Pilih cabang');db.users.push({id:nu,pin:String(d.pin),role:'kasir',cabang:d.cabang,tokens:[]})}
- }else if(r.action==='harga'){
-  cek(admin,'Khusus admin');
-  var h=find(db.produk,d.id);cek(h&&d.nama,'Pilih produk dulu');
-  var baru=satuan(d.satuan),dasar=function(a){return a.filter(function(u){return u.isi===1}).map(function(u){return u.n})[0]};
-  cek(dasar(h.satuan)===dasar(baru),'Satuan dasar (isi 1) tidak boleh diganti');
-  h.nama=d.nama;h.satuan=baru;
  }else if(r.action==='produk'){
-  akses(d.cabang);cek(d.nama,'Nama produk wajib');
-  var code=String(d.barcode||'').trim(),sat=satuan(d.satuan);
-  var p=db.produk.filter(function(x){return code?x.barcode===code:x.nama.toLowerCase()===d.nama.toLowerCase()})[0];
-  if(!p){p={id:'P'+uid(),barcode:code,nama:d.nama,satuan:sat};db.produk.push(p)}
-  var s=find(db.stok,d.cabang+'|'+p.id);
-  if(d.stok!==''){cek(+d.stok>=0,'Stok tidak boleh minus');geser(db,d.cabang,p.id,+d.stok-(s?s.qty:0),'Atur stok',me.id)}
-  else if(!s)db.stok.push({id:d.cabang+'|'+p.id,qty:0});
+  if(!admin)akses(d.cabang);
+  var nama=String(d.nama||'').trim(),code=String(d.barcode||'').trim(),sat=satuan(d.satuan);cek(nama,'Nama produk wajib');
+  var info={kode:d.kode||'',barcode:code,nama:nama,jenis:d.jenis||'retail',syarat:d.syarat||'',foto:d.foto||''};
+  var p=d.id?find(db.produk,d.id):db.produk.filter(function(x){return code?x.barcode===code:x.nama.toLowerCase()===nama.toLowerCase()})[0];
+  if(!p){cek(!d.id,'Produk tidak ditemukan');p={id:'P'+uid(),satuan:sat};for(var k in info)p[k]=info[k];db.produk.push(p)}
+  else if(admin){
+   var dasar=function(a){return a.filter(function(u){return u.isi===1}).map(function(u){return u.n})[0]};
+   cek(dasar(p.satuan)===dasar(sat),'Satuan dasar tidak boleh diganti');for(var k2 in info)p[k2]=info[k2];p.satuan=sat;
+  }
+  if(!admin){
+   var s=find(db.stok,d.cabang+'|'+p.id);
+   if(!s){s={id:d.cabang+'|'+p.id,qty:0};db.stok.push(s)}
+   s.off=false;
+   if(d.stok!==''){cek(+d.stok>=0,'Stok tidak boleh minus');geser(db,d.cabang,p.id,+d.stok-s.qty,'Atur stok',me.id)}
+  }
+ }else if(r.action==='hapusStok'){
+  akses(d.cabang);var hs=find(db.stok,d.cabang+'|'+d.pid);cek(hs,'Produk tidak ditemukan');
+  if(hs.qty)geser(db,d.cabang,d.pid,-hs.qty,'Hapus dari daftar',me.id);hs.off=true;
  }else if(r.action==='jual'){
   akses(d.cabang);
   var items=barang(db,d.items),total=Math.round(items.reduce(function(a,i){return a+i.qty*i.harga},0));
