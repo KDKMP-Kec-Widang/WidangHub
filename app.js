@@ -1,11 +1,13 @@
 const $=s=>document.querySelector(s),rp=n=>'Rp'+Math.round(n).toLocaleString('id-ID');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 let token=sessionStorage.wt||'',S,tab='Kasir',cab='',cart=[],busy=false,pending={},nota,cam,ke='',metode='Tunai',uang='',hit={},ctt='',tgl=hari(),M=null,F={pid:'',dari:'',sampai:'',batas:100};
+let segar=0;
 const msg=t=>{$('#msg').textContent=t;clearTimeout(msg.t);msg.t=setTimeout(()=>$('#msg').textContent='',4000)};
 async function call(action,data){
  // ID yang sama dipakai ulang bila permintaan yang sama dicoba lagi
  const key=action+JSON.stringify(data||{}),id=pending[key]||=uid();
- const req={action,data,token,client_tx_id:id,...(action==='login'?data:{})};
+ const sync=['sync','cari','mutasi','ekspor','cek'].includes(action)?undefined:{tgl};
+ const req={action,data,token,sync,client_tx_id:id,...(action==='login'?data:{})};
  let out;
  if(API){const r=await fetch(API,{method:'POST',body:JSON.stringify(req)});out=await r.json()}
  else{const db=localStorage.wdb?JSON.parse(localStorage.wdb):seed();
@@ -13,6 +15,7 @@ async function call(action,data){
  delete pending[key];
  if(!out.ok){if(out.error.startsWith('SESI'))logout();throw Error(out.error)}
  if(out.data&&out.data.gagal)throw Error(out.data.gagal);
+ if(out.sync){S=out.sync;segar=Date.now()}
  return out.data;
 }
 async function act(fn){
@@ -20,7 +23,8 @@ async function act(fn){
  try{await fn()}catch(e){msg(e.message==='Failed to fetch'?'Koneksi gagal. Tekan lagi, transaksi tidak akan ganda.':e.message)}
  busy=false;document.body.style.cursor='';$('#load').classList.toggle('on',false);
 }
-async function load(){S=await call('sync',{tgl});cab=S.me.cabang||cab||S.cabang[0]?.id;draw()}
+async function load(){if(Date.now()-segar>1500)S=await call('sync',{tgl});
+ segar=0;cab=S.me.cabang||cab||S.cabang[0]?.id;draw()}
 function logout(){token='';S=null;rakF='';for(const k in LK)delete LK[k];PF=baru();M=null;H=null;KK=null;kq='';nik='';cart=[];sessionStorage.removeItem('wt');draw()}
 const nm=id=>esc(S.cabang.find(c=>c.id===id)?.nama);
 const prod=id=>S.produk.find(p=>p.id===id);
