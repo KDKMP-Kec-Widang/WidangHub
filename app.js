@@ -16,9 +16,9 @@ async function call(action,data){
  return out.data;
 }
 async function act(fn){
- if(busy)return;busy=true;document.body.style.cursor='wait';
+ if(busy)return;busy=true;$('#load').classList.toggle('on',true);document.body.style.cursor='wait';
  try{await fn()}catch(e){msg(e.message==='Failed to fetch'?'Koneksi gagal. Tekan lagi, transaksi tidak akan ganda.':e.message)}
- busy=false;document.body.style.cursor='';
+ busy=false;document.body.style.cursor='';$('#load').classList.toggle('on',false);
 }
 async function load(){S=await call('sync',{tgl});cab=S.me.cabang||cab||S.cabang[0]?.id;draw()}
 function logout(){token='';S=null;rakF='';for(const k in LK)delete LK[k];PF=baru();M=null;H=null;KK=null;kq='';nik='';cart=[];sessionStorage.removeItem('wt');draw()}
@@ -186,6 +186,7 @@ function draw(){
  $('#top').innerHTML=`${adm?`<select aria-label="Cabang" onchange="cab=this.value;cart=[];draw()">${opt(S.cabang.map(c=>[c.id,c.nama]),cab)}</select>`:'<b>Desa '+nm(cab)+'</b>'}<button onclick="act(load)">Muat ulang</button><button onclick="tab='Akun';cart=[];draw()">Ganti PIN</button><button onclick="logout()">Keluar</button>`;
  $('#nav').innerHTML=daftar.map(v=>`<button class="${v===tab?'p':''}" onclick="tab='${v}';cart=[];PF=baru();menu(false);draw();scrollTo(0,0)">${ikon(v)}${v}</button>`).join('');
  $('#app').innerHTML=`<h1>${tab}</h1>`+views[tab]();
+ if(tab!==draw.lalu){draw.lalu=tab;$('#app').animate?.([{opacity:0,transform:'translateY(14px)'},{opacity:1,transform:'none'}],250)}
 }
 function masuk(){act(async()=>{token=(await call('login',{user:val('u'),pin:val('p')})).token;sessionStorage.wt=token;tab='Kasir';cab='';tgl=hari();await load();if(S.me.role==='admin'){tab='Laporan';draw()}})}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
