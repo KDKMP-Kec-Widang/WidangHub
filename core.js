@@ -119,7 +119,8 @@ function handle(db,r){
  }
  if(r.action==='cari'){
   var q=String(d.q||'').toLowerCase(),a=db.pelanggan.filter(function(x){return punya(x)&&(!q||(x.nama+' '+x.id+' '+x.kk).toLowerCase().indexOf(q)>=0)});
-  return{total:a.length,baris:a.slice(-50).reverse()};
+  var semua=a.slice().reverse(),per=d.per===undefined?50:+d.per,mulai=per?((+d.hal||1)-1)*per:0;
+  return{total:a.length,baris:semua.slice(mulai,mulai+(per||2000))};
  }
  if(r.action==='ekspor'){
   var ps=db.pelanggan.filter(punya);
