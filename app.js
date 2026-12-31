@@ -136,12 +136,12 @@ function daftarRak(){const r=[...new Set(S.produk.filter(p=>stok(p.id)).map(rakD
 const produkOpname=()=>S.produk.filter(p=>stok(p.id)&&(!rakF||(rakF==='-'?!rakDari(p):rakDari(p)===rakF))).sort((x,y)=>rakDari(x).localeCompare(rakDari(y),'id',{numeric:true})||x.nama.localeCompare(y.nama));
 const views={
  Pelanggan:()=>{const adm=S.me.role==='admin';setTimeout(kkRender);return`<h2>Data pelanggan ${adm?'(semua desa)':'desa '+nm(cab)}</h2>${adm?'<p>Daftar dan impor masuk ke desa yang dipilih di bagian atas.</p>':''}
-<button id="mf" class="p" onclick="$('#kf').click()">Foto KK</button> <button onclick="$('#kf2').click()">Upload foto KK</button> <button onclick="KK=kosong();kkRender()">Isi data sendiri</button>
-<input type="file" id="kf" accept="image/*" capture="environment" hidden onchange="kkStart(this.files[0])"><input type="file" id="kf2" accept="image/*" hidden onchange="kkStart(this.files[0])">
+<div class="card"><button id="mf" class="p w" onclick="$('#kf').click()">Upload KK</button><button class="w" onclick="KK=kosong();kkRender()">Isi data sendiri</button>
+<input type="file" id="kf" accept="image/*,android/allowCamera" hidden onchange="kkStart(this.files[0]);this.value=''"></div>
 <div id="kst"></div><div id="kpg" hidden><i></i></div><img id="kim" alt="" style="max-width:100%;max-height:220px;display:none"><div id="kw"></div><div id="kraw"></div><div id="kres"></div>
-<h3>Ekspor dan impor (CSV)</h3><button onclick="unduh('pelanggan')">Ekspor pelanggan</button> <button onclick="unduh('jatah')">Ekspor riwayat jatah</button>
-<label>Impor pelanggan<input type="file" accept=".csv" onchange="impor(this,'pelanggan')"></label>${adm?`<label>Impor riwayat jatah<input type="file" accept=".csv" onchange="impor(this,'jatah')"></label>`:''}
-<h3>Cari</h3><input placeholder="Nama, NIK, atau No KK" value="${esc(kq)}" oninput="kq=this.value" onkeydown="if(event.key==='Enter')cari()"><button class="p" onclick="cari()">Cari</button>`+
+<div class="card"><h3>Ekspor dan impor (CSV)</h3><button class="w" onclick="unduh('pelanggan')">Ekspor pelanggan</button><button class="w" onclick="unduh('jatah')">Ekspor riwayat jatah</button>
+<button class="w" onclick="$('#ip').click()">Impor pelanggan</button><input type="file" id="ip" accept=".csv" hidden onchange="impor(this,'pelanggan')">${adm?`<button class="w" onclick="$('#ij').click()">Impor riwayat jatah</button><input type="file" id="ij" accept=".csv" hidden onchange="impor(this,'jatah')">`:''}</div>
+<div class="card"><h3>Cari</h3><input placeholder="Nama, NIK, atau No KK" value="${esc(kq)}" oninput="kq=this.value" onkeydown="if(event.key==='Enter')cari()"><button class="p w" onclick="cari()">Cari</button></div>`+
  (H?`<p>${H.total} data, tampil ${H.baris.length}. <button onclick="kartu(H.baris)">Kartu semua yang tampil</button></p>`+H.baris.map(c=>`<div class="row"><span><b>${esc(c.nama)}</b><br><small>NIK ${esc(c.id)}<br>KK ${esc(c.kk)}<br>${esc(c.alamat)} RT ${esc(c.rt)} RW ${esc(c.rw)}, desa ${nm(c.cabang)}</small></span><button onclick="ubah('${c.id}')">Ubah</button><button onclick="hapus('${c.id}')">Hapus</button><button onclick="kartu(H.baris.filter(x=>x.id==='${c.id}'))">Kartu</button></div>`).join(''):'')},
  Jatah:()=>`<h2>Aturan jatah subsidi</h2><div class="card"><label>Produk</label><select id="jn">${opt(S.produk.map(p=>[p.nama,p.nama]))}</select><label>Dasar</label><select id="jd"><option value="KK">Per KK</option><option value="NIK">Per NIK</option></select><label>Periode (hari), 0 = nonaktif</label><input id="jp" type="number"><label>Maksimal per periode</label><input id="jm" type="number">
 <button class="p w" onclick="send('aturan',{nama:val('jn'),dasar:val('jd'),per:val('jp'),maks:val('jm')},'Aturan disimpan')">Simpan aturan</button></div>${S.aturan.map(x=>`<div class="row"><span>${esc(prod(x.id).nama)}: maks ${x.maks} per ${x.dasar} tiap ${x.per} hari</span></div>`).join('')}`,
@@ -177,7 +177,7 @@ function draw(){
  const adm=S&&S.me.role==='admin',daftar=adm?['Laporan','Mutasi','Pelanggan','Jatah','Produk','Cabang']:['Kasir','Pelanggan','Produk','Titip','Opname','Mutasi','Laporan'];
  $('#mb').hidden=!S;
  if(!S){$('#top').innerHTML='';$('#nav').innerHTML='';menu(false);
-  $('#app').innerHTML=`<div class="masuk card"><img src="logo.jpg" alt=""><h3>Masuk</h3><input id="u" placeholder="Username" autocapitalize="off"><input id="p" type="password" inputmode="numeric" placeholder="PIN"><button class="p w" onclick="masuk()">Masuk</button>${API?'':'<p>Mode demo. Admin: admin / 123456. SPV: kasir1 / 111111.</p>'}</div>`;return}
+  $('#app').innerHTML=`<div class="masuk card"><img src="${document.querySelector('header img').src}" alt=""><h3>Masuk</h3><input id="u" placeholder="Username" autocapitalize="off"><input id="p" type="password" inputmode="numeric" placeholder="PIN"><button class="p w" onclick="masuk()">Masuk</button>${API?'':'<p>Mode demo. Admin: admin / 123456. SPV: kasir1 / 111111.</p>'}</div>`;return}
  if(!daftar.includes(tab))tab=daftar[0];
  if(cam){cam.stop().catch(()=>{});cam=null}
  $('#top').innerHTML=`${adm?`<select aria-label="Cabang" onchange="cab=this.value;cart=[];draw()">${opt(S.cabang.map(c=>[c.id,c.nama]),cab)}</select>`:'<b>Desa '+nm(cab)+'</b>'}<button onclick="act(load)">Muat ulang</button><button onclick="logout()">Keluar</button>`;
