@@ -32,7 +32,10 @@ const nm=id=>esc(S.cabang.find(c=>c.id===id)?.nama);
 const prod=id=>S.produk.find(p=>p.id===id);
 const stok=pid=>S.stok.find(s=>s.id===cab+'|'+pid&&!s.off);
 const opt=(a,v)=>a.map(([k,l])=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(l)}</option>`).join('');
-function add(pid,pemilik=''){const p=prod(pid),u=p.satuan[0].n,c=cart.find(x=>x.pid===pid&&x.sat===u&&x.pemilik===pemilik);c?c.qty++:cart.push({pid,sat:u,qty:1,pemilik});draw()}
+function add(pid,pemilik=''){const p=prod(pid),u=p.satuan[0].n;
+ const s=S.stok.find(s=>s.id===cab+'|'+pid+(pemilik?'|'+pemilik:'')),dipakai=cart.filter(x=>x.pid===pid&&(x.pemilik||'')===pemilik).reduce((t,x)=>t+x.qty*p.satuan.find(v=>v.n===x.sat).isi,0);
+ if(!s||dipakai+p.satuan[0].isi>s.qty)return msg(!s||s.qty<=0?'Stok '+p.nama+' habis':'Stok '+p.nama+' hanya '+s.qty);
+ const c=cart.find(x=>x.pid===pid&&x.sat===u&&x.pemilik===pemilik);c?c.qty++:cart.push({pid,sat:u,qty:1,pemilik});draw()}
 const titipan=()=>S.stok.map(s=>{const [di,pid,pem]=s.id.split('|');return{di,pid,pem,qty:s.qty}}).filter(t=>t.pem&&t.qty>0);
 function scan(code){if(tab==='Kasir'&&/^\d{16}$/.test(code)){nik=code;draw();if(berjatah())cekNik();return}
  const p=S.produk.find(p=>p.barcode===code);
@@ -49,7 +52,7 @@ function lines(){return cart.map((i,k)=>`<div class="row item"><span>${esc(prod(
 <select aria-label="Satuan" onchange="cart[${k}].sat=this.value;draw()">${opt(prod(i.pid).satuan.map(u=>[u.n,u.n]),i.sat)}</select>
 <button aria-label="Hapus" onclick="cart.splice(${k},1);draw()">✕</button></div>`).join('')||'<p>Pilih atau pindai barang.</p>'}
 const katalog=()=>`<input placeholder="Cari nama, atau pindai barcode lalu Enter" id="cari" oninput="filter(this.value)" onkeydown="if(event.key==='Enter'&&this.value){scan(this.value.trim());$('#cari').focus()}">
-<button onclick="camera()">Pindai dengan kamera</button><div id="cam"></div><div class="grid">${S.produk.filter(p=>stok(p.id)).map(p=>`<button data-n="${esc((p.nama+' '+p.barcode).toLowerCase())}" onclick="add('${p.id}')">${gambar(p)}<b>${esc(p.nama)}</b><strong>${rp(p.satuan[0].harga)}/${esc(p.satuan[0].n)}</strong><small>Stok ${stok(p.id).qty} ${esc(p.satuan[0].n)}</small></button>`).join('')}${tab==='Kasir'?titipan().filter(t=>t.di===cab).map(t=>{const p=prod(t.pid);return`<button data-n="${esc((p.nama+' '+p.barcode).toLowerCase())}" onclick="add('${p.id}','${t.pem}')">${gambar(p)}<b>${esc(p.nama)}</b><strong>${rp(p.satuan[0].harga)}/${esc(p.satuan[0].n)}</strong><small>Titipan ${nm(t.pem)}: ${t.qty}</small></button>`}).join(''):''}</div>`;
+<button onclick="camera()">Pindai dengan kamera</button><div id="cam"></div><div class="grid">${S.produk.filter(p=>stok(p.id)).map(p=>`<button data-n="${esc((p.nama+' '+p.barcode).toLowerCase())}" onclick="add('${p.id}')" ${stok(p.id).qty<=0?'class="habis" disabled':''}>${gambar(p)}<b>${esc(p.nama)}</b><strong>${rp(p.satuan[0].harga)}/${esc(p.satuan[0].n)}</strong><small>Stok ${stok(p.id).qty} ${esc(p.satuan[0].n)}</small></button>`).join('')}${tab==='Kasir'?titipan().filter(t=>t.di===cab).map(t=>{const p=prod(t.pid);return`<button data-n="${esc((p.nama+' '+p.barcode).toLowerCase())}" onclick="add('${p.id}','${t.pem}')">${gambar(p)}<b>${esc(p.nama)}</b><strong>${rp(p.satuan[0].harga)}/${esc(p.satuan[0].n)}</strong><small>Titipan ${nm(t.pem)}: ${t.qty}</small></button>`}).join(''):''}</div>`;
 function filter(q){document.querySelectorAll('[data-n]').forEach(b=>b.hidden=!b.dataset.n.includes(q.toLowerCase()))}
 function jual(){if(!berjatah())return jualCepat();act(async()=>{nota=await call('jual',{cabang:cab,items:cart,nik,metode:$('#metode').value,bayar:+$('#bayar').value});cart=[];uang='';nik='';await load();struk(nota)})}
 function teks(j){return`KOPERASI DESA MERAH PUTIH\n${S.cabang.find(c=>c.id===j.cabang).nama}\n${j.id}\n${new Date(j.waktu).toLocaleString('id-ID')}\n${'-'.repeat(30)}\n`+j.items.map(i=>`${i.nama}\n  ${i.qty} ${i.sat} x ${rp(i.harga)} = ${rp(i.qty*i.harga)}`).join('\n')+`\n${'-'.repeat(30)}\nTOTAL   ${rp(j.total)}\n${j.metode}   ${rp(j.bayar)}\nKembali ${rp(j.bayar-j.total)}\n\nTerima kasih`}
