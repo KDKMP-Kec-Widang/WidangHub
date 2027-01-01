@@ -1,11 +1,13 @@
 const $=s=>document.querySelector(s),rp=n=>'Rp'+Math.round(n).toLocaleString('id-ID');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-let token=sessionStorage.wt||'',S,tab='Kasir',cab='',cart=[],busy=false,pending={},nota,cam,ke='',metode='Tunai',uang='',hit={},ctt='',tgl=hari(),M=null,F={pid:'',dari:'',sampai:'',batas:100};
+let token=localStorage.wt||'',S,tab='Kasir',cab='',cart=[],busy=false,pending={},nota,cam,ke='',metode='Tunai',uang='',hit={},ctt='',tgl=hari(),M=null,F={pid:'',dari:'',sampai:'',batas:100};
 let segar=0;
 const msg=t=>{$('#msg').textContent=t;clearTimeout(msg.t);msg.t=setTimeout(()=>$('#msg').textContent='',4000)};
-async function call(action,data){
+async function call(action,data,tetap){
  // ID yang sama dipakai ulang bila permintaan yang sama dicoba lagi
- const key=action+JSON.stringify(data||{}),id=pending[key]||=uid();
+ const key=action+JSON.stringify(data||{}),id=tetap||(pending[key]||=uid());
+ // perubahan lain menunggu penjualan yang belum terkirim, agar stok tidak kacau
+ if(!['login','jual','sync','cari','mutasi','ekspor','cek'].includes(action)&&tunda().length){await kirimAntrean();if(tunda().length)throw Error('Masih ada penjualan belum terkirim. Sambungkan internet atau periksa di Laporan.')}
  const sync=['sync','cari','mutasi','ekspor','cek'].includes(action)?undefined:{tgl};
  const req={action,data,token,sync,client_tx_id:id,...(action==='login'?data:{})};
  let out;
@@ -13,9 +15,9 @@ async function call(action,data){
  else{const db=localStorage.wdb?JSON.parse(localStorage.wdb):seed();
   try{out={ok:true,data:handle(db,req)};localStorage.wdb=JSON.stringify(db)}catch(e){out={ok:false,error:e.message}}}
  delete pending[key];
- if(!out.ok){if(out.error.startsWith('SESI'))logout();throw Error(out.error)}
+ if(!out.ok){if(out.error.startsWith('SESI'))logout();throw Object.assign(Error(out.error),{server:!out.coba})}
  if(out.data&&out.data.gagal)throw Error(out.data.gagal);
- if(out.sync){S=out.sync;segar=Date.now()}
+ if(out.sync){pakai(out.sync,id);segar=Date.now()}
  return out.data;
 }
 async function act(fn){
@@ -23,9 +25,9 @@ async function act(fn){
  try{await fn()}catch(e){msg(e.message==='Failed to fetch'?'Koneksi gagal. Tekan lagi, transaksi tidak akan ganda.':e.message)}
  busy=false;document.body.style.cursor='';$('#load').classList.toggle('on',false);
 }
-async function load(){if(Date.now()-segar>1500)S=await call('sync',{tgl});
+async function load(){if(Date.now()-segar>1500)pakai(await call('sync',{tgl}));
  segar=0;cab=S.me.cabang||cab||S.cabang[0]?.id;draw()}
-function logout(){token='';S=null;pilih.clear();hal=1;rakF='';for(const k in LK)delete LK[k];PF=baru();M=null;H=null;KK=null;kq='';nik='';cart=[];sessionStorage.removeItem('wt');draw()}
+function logout(paksa){if(!paksa&&S&&tunda().length&&!confirm('Ada penjualan belum terkirim. Tetap keluar? Data akan dikirim setelah akun ini masuk lagi.'))return;token='';S=null;pilih.clear();hal=1;rakF='';for(const k in LK)delete LK[k];PF=baru();M=null;H=null;KK=null;kq='';nik='';cart=[];localStorage.removeItem('wt');localStorage.removeItem('wS');draw()}
 const nm=id=>esc(S.cabang.find(c=>c.id===id)?.nama);
 const prod=id=>S.produk.find(p=>p.id===id);
 const stok=pid=>S.stok.find(s=>s.id===cab+'|'+pid&&!s.off);
@@ -49,7 +51,7 @@ function lines(){return cart.map((i,k)=>`<div class="row item"><span>${esc(prod(
 const katalog=()=>`<input placeholder="Cari nama, atau pindai barcode lalu Enter" id="cari" oninput="filter(this.value)" onkeydown="if(event.key==='Enter'&&this.value){scan(this.value.trim());$('#cari').focus()}">
 <button onclick="camera()">Pindai dengan kamera</button><div id="cam"></div><div class="grid">${S.produk.filter(p=>stok(p.id)).map(p=>`<button data-n="${esc((p.nama+' '+p.barcode).toLowerCase())}" onclick="add('${p.id}')">${gambar(p)}<b>${esc(p.nama)}</b><strong>${rp(p.satuan[0].harga)}/${esc(p.satuan[0].n)}</strong><small>Stok ${stok(p.id).qty} ${esc(p.satuan[0].n)}</small></button>`).join('')}${tab==='Kasir'?titipan().filter(t=>t.di===cab).map(t=>{const p=prod(t.pid);return`<button data-n="${esc((p.nama+' '+p.barcode).toLowerCase())}" onclick="add('${p.id}','${t.pem}')">${gambar(p)}<b>${esc(p.nama)}</b><strong>${rp(p.satuan[0].harga)}/${esc(p.satuan[0].n)}</strong><small>Titipan ${nm(t.pem)}: ${t.qty}</small></button>`}).join(''):''}</div>`;
 function filter(q){document.querySelectorAll('[data-n]').forEach(b=>b.hidden=!b.dataset.n.includes(q.toLowerCase()))}
-function jual(){act(async()=>{nota=await call('jual',{cabang:cab,items:cart,nik,metode:$('#metode').value,bayar:+$('#bayar').value});cart=[];uang='';nik='';await load();struk(nota)})}
+function jual(){if(!berjatah())return jualCepat();act(async()=>{nota=await call('jual',{cabang:cab,items:cart,nik,metode:$('#metode').value,bayar:+$('#bayar').value});cart=[];uang='';nik='';await load();struk(nota)})}
 function teks(j){return`KOPERASI DESA MERAH PUTIH\n${S.cabang.find(c=>c.id===j.cabang).nama}\n${j.id}\n${new Date(j.waktu).toLocaleString('id-ID')}\n${'-'.repeat(30)}\n`+j.items.map(i=>`${i.nama}\n  ${i.qty} ${i.sat} x ${rp(i.harga)} = ${rp(i.qty*i.harga)}`).join('\n')+`\n${'-'.repeat(30)}\nTOTAL   ${rp(j.total)}\n${j.metode}   ${rp(j.bayar)}\nKembali ${rp(j.bayar-j.total)}\n\nTerima kasih`}
 function struk(j){nota=j;$('#struk').innerHTML=`<pre>${esc(teks(j))}</pre><p style="text-align:center"><button class="p" onclick="print()">Cetak</button> <button onclick="bagi()">Bagikan</button> <button onclick="$('#struk').innerHTML=''">Tutup</button></p>`}
 function bagi(){const t=teks(nota);navigator.share?navigator.share({text:t}).catch(()=>{}):open('https://wa.me/?text='+encodeURIComponent(t))}
@@ -161,6 +163,37 @@ function kartuKatalog(){const c=S.cabang.find(x=>x.id===cab);if(!c)return'';
  const link=new URL('katalog.html?desa='+slugDesa(c.nama),location.href).href;
  return`<div class="card"><h3>Katalog desa ${esc(c.nama)}</h3><input readonly value="${esc(link)}" onclick="this.select()"><button class="w" onclick="bagikan('${esc(link)}')">Bagikan link</button>${[['wa','Nomor WhatsApp'],['alamat','Alamat'],['jam','Jam buka'],['pengumuman','Pengumuman']].map(([f,l])=>`<label>${l}<input value="${esc(IN[f])}" oninput="IN.${f}=this.value"></label>`).join('')}<button class="p w" onclick="send('info',{...IN,cabang:cab},'Info katalog disimpan')">Simpan info katalog</button></div>`}
 function bagikan(u){navigator.share?navigator.share({url:u}).catch(()=>{}):open('https://wa.me/?text='+encodeURIComponent(u))}
+const antre=()=>JSON.parse(localStorage.wq||'[]'),simpanAntre=q=>{localStorage.wq=JSON.stringify(q)};
+const tunda=()=>S?antre().filter(x=>x.user===S.me.id):[];
+const simpanS=()=>{try{if(S&&S.me.role!=='admin')localStorage.wS=JSON.stringify(S)}catch(e){}};
+function terapkan(x){const j=x.nota;if(S.jual.some(n=>n.id===j.id))return;
+ j.items.forEach(i=>{const k=j.cabang+'|'+i.pid+(i.pemilik?'|'+i.pemilik:''),s=S.stok.find(s=>s.id===k);if(s)s.qty=Math.round((s.qty-i.qty*i.isi)*1000)/1000});
+ S.jual.push({...j,tunda:true})}
+function pakai(baru,kecuali){S=baru;antre().filter(x=>x.user===S.me.id&&!x.gagal&&x.id!==kecuali).forEach(terapkan);simpanS()}
+function jualCepat(){
+ if(busy||!cart.length)return msg('Keranjang masih kosong');
+ const butuh={},items=[];
+ for(const c of cart){const p=prod(c.pid),u=p.satuan.find(u=>u.n===c.sat),q=+c.qty;if(!(q>0))return msg('Jumlah belum benar: '+p.nama);
+  const k=cab+'|'+p.id+(c.pemilik?'|'+c.pemilik:''),s=S.stok.find(s=>s.id===k);butuh[k]=(butuh[k]||0)+q*u.isi;
+  if(!s||butuh[k]>s.qty)return msg('Stok '+p.nama+' tidak cukup');
+  items.push({pid:p.id,nama:p.nama,sat:u.n,isi:u.isi,qty:q,harga:u.harga,pemilik:c.pemilik||''})}
+ const total=Math.round(items.reduce((t,i)=>t+i.qty*i.harga,0)),bayar=metode==='Tunai'?+uang:total;
+ if(bayar<total)return msg('Uang dibayar kurang');
+ const waktu=new Date().toISOString(),idn='N'+uid().toUpperCase();
+ const x={id:uid(),user:S.me.id,data:{id:idn,waktu,cabang:cab,items:cart,metode,bayar},nota:{id:idn,waktu,tgl:hari(),cabang:cab,user:S.me.id,items,total,metode,bayar,batal:false}};
+ simpanAntre([...antre(),x]);terapkan(x);simpanS();cart=[];uang='';nik='';draw();struk(x.nota);kirimAntrean();
+}
+let kirim;
+function kirimAntrean(){return kirim||=(async()=>{
+ for(const x of tunda().filter(x=>!x.gagal)){
+  try{await call('jual',x.data,x.id);simpanAntre(antre().filter(y=>y.id!==x.id));const n=S&&S.jual.find(n=>n.id===x.nota.id);if(n)delete n.tunda}
+  catch(e){if(!e.server||!token)break;simpanAntre(antre().map(y=>y.id===x.id?{...y,gagal:e.message}:y));msg('Nota ditolak server: '+e.message)}
+ }
+})().finally(()=>{kirim=null;tanda()})}
+function tanda(){const b=$('#tunda');if(b){const n=tunda().length;b.hidden=!n;b.textContent=n+' belum terkirim'}}
+function ulang(id){simpanAntre(antre().map(y=>y.id===id?{...y,gagal:''}:y));kirimAntrean().then(()=>act(load))}
+function buang(id){if(confirm('Hapus nota yang belum terkirim ini? Penjualan tidak akan tercatat.')){simpanAntre(antre().filter(y=>y.id!==id));act(async()=>{await load();draw()})}}
+const daftarTunda=()=>tunda().map(x=>`<div class="row"><span>${x.nota.id}: ${rp(x.nota.total)}<br><small>${x.gagal?'Ditolak: '+esc(x.gagal):'Menunggu dikirim'}</small></span>${x.gagal?`<button onclick="ulang('${x.id}')">Kirim ulang</button><button onclick="buang('${x.id}')">Hapus</button>`:''}</div>`).join('');
 const views={
  Akun:()=>`<div class="card"><h3>Ganti PIN, akun ${esc(S.me.id)}</h3>${[['pl','PIN lama'],['pb','PIN baru (minimal 6 angka)'],['pu','Ulangi PIN baru']].map(([i,l])=>`<label>${l}<input id="${i}" type="password" inputmode="numeric"></label>`).join('')}<button class="p w" onclick="gantiPin()">Simpan PIN baru</button></div>`+kartuKatalog(),
  Pelanggan:()=>{const adm=S.me.role==='admin';setTimeout(()=>{kkRender();H&&H.cab===cab?daftarPel():(hal=1,pilih.clear(),cari())});
@@ -191,8 +224,8 @@ ${t.items.map((i,k)=>`<div class="row"><span>${esc(i.nama)}: ${i.qty} ${esc(i.sa
 ${t.catatan?'<p>Catatan: '+esc(t.catatan)+'</p>':''}${t.status==='DRAFT'?`<button class="p" onclick="send('kirim',{id:'${t.id}'},'Barang dikirim')">Kirim</button>`:''}
 ${masuk?`<input id="c${t.id}" placeholder="Catatan penerimaan"><button class="p" onclick="terima('${t.id}',${t.items.length})">Terima titipan</button>`:''}</div>`}).join('')+daftarTitip(),
  Laporan:()=>{const adm=S.me.role==='admin',hariIni=S.jual.filter(j=>j.cabang===cab&&j.tgl===(adm?tgl:hari())),ok=hariIni.filter(j=>!j.batal);
-  return(adm?rekap():'')+`<h2>${adm?'Rincian '+nm(cab)+', '+tgl:'Penjualan hari ini'}</h2>${statistik(ok)}<p>${ok.length} nota. ${['Tunai','QRIS','Transfer'].map(m=>m+' '+rp(ok.filter(j=>j.metode===m).reduce((a,j)=>a+j.total,0))).join(', ')}</p>`+
-  hariIni.reverse().map(j=>`<div class="row"><span>${j.id}<br>${rp(j.total)} ${j.batal?'(BATAL)':''}</span><button onclick='struk(S.jual.find(x=>x.id==="${j.id}"))'>Struk</button>${!adm&&!j.batal?`<button onclick="confirm('Batalkan nota ini?')&&send('batal',{id:'${j.id}'},'Nota dibatalkan')">Batal</button>`:''}</div>`).join('')+(adm?'<h2>Opname</h2>'+riwayat()+daftarTitip()+'<h2>Riwayat titip</h2>'+S.transfer.filter(t=>t.dari===cab||t.ke===cab).reverse().map(t=>`<div class="row"><span>${t.id}: ${t.status}<br><small>${nm(t.dari)} ke ${nm(t.ke)}, ${t.items.map(i=>esc(i.nama)+' '+i.qty+' '+esc(i.sat)).join(', ')}</small></span></div>`).join(''):'')+
+  return(adm?rekap():daftarTunda())+`<h2>${adm?'Rincian '+nm(cab)+', '+tgl:'Penjualan hari ini'}</h2>${statistik(ok)}<p>${ok.length} nota. ${['Tunai','QRIS','Transfer'].map(m=>m+' '+rp(ok.filter(j=>j.metode===m).reduce((a,j)=>a+j.total,0))).join(', ')}</p>`+
+  hariIni.reverse().map(j=>`<div class="row"><span>${j.id}<br>${rp(j.total)} ${j.batal?'(BATAL)':''}</span><button onclick='struk(S.jual.find(x=>x.id==="${j.id}"))'>Struk</button>${!adm&&!j.batal&&!j.tunda?`<button onclick="confirm('Batalkan nota ini?')&&send('batal',{id:'${j.id}'},'Nota dibatalkan')">Batal</button>`:''}</div>`).join('')+(adm?'<h2>Opname</h2>'+riwayat()+daftarTitip()+'<h2>Riwayat titip</h2>'+S.transfer.filter(t=>t.dari===cab||t.ke===cab).reverse().map(t=>`<div class="row"><span>${t.id}: ${t.status}<br><small>${nm(t.dari)} ke ${nm(t.ke)}, ${t.items.map(i=>esc(i.nama)+' '+i.qty+' '+esc(i.sat)).join(', ')}</small></span></div>`).join(''):'')+
   daftarSetor()},
  Cabang:()=>`<h2>Tambah desa</h2><input id="bn" placeholder="Nama desa"><input id="bu" placeholder="Username kasir" autocapitalize="off"><input id="bp" placeholder="PIN, minimal 6 digit" inputmode="numeric">
 <button class="p" onclick="send('cabang',{nama:val('bn'),user:val('bu'),pin:val('bp')},'Cabang ditambahkan')">Tambah desa</button><h2>Buat akun atau ganti PIN</h2><select id="ac" aria-label="Cabang">${opt(S.cabang.map(c=>[c.id,c.nama]))}</select><input id="au" placeholder="Username" autocapitalize="off"><input id="ap" placeholder="PIN, minimal 6 digit" inputmode="numeric">
@@ -209,11 +242,26 @@ function draw(){
   $('#app').innerHTML=`<div class="masuk card"><img src="${document.querySelector('header img').src}" alt=""><h3>Masuk</h3><input id="u" placeholder="Username" autocapitalize="off"><input id="p" type="password" inputmode="numeric" placeholder="PIN"><button class="p w" onclick="masuk()">Masuk</button>${API?'':'<p>Mode demo. Admin: admin / 123456. SPV: kasir1 / 111111.</p>'}</div>`;return}
  if(!daftar.includes(tab))tab=daftar[0];
  if(cam){cam.stop().catch(()=>{});cam=null}
- $('#top').innerHTML=`${adm?`<select aria-label="Cabang" onchange="cab=this.value;cart=[];draw()">${opt(S.cabang.map(c=>[c.id,c.nama]),cab)}</select>`:'<b>Desa '+nm(cab)+'</b>'}<button onclick="act(load)">Muat ulang</button><button onclick="tab='Akun';cart=[];draw()">Ganti PIN</button><button onclick="logout()">Keluar</button>`;
+ $('#top').innerHTML=`${adm?`<select aria-label="Cabang" onchange="cab=this.value;cart=[];draw()">${opt(S.cabang.map(c=>[c.id,c.nama]),cab)}</select>`:'<b>Desa '+nm(cab)+'</b>'}<button onclick="act(load)">Muat ulang</button><button onclick="tab='Akun';cart=[];draw()">Ganti PIN</button><button onclick="logout()">Keluar</button><button id="tunda" onclick="tab='Laporan';draw()" hidden></button>`;
  $('#nav').innerHTML=daftar.map(v=>`<button class="${v===tab?'p':''}" onclick="tab='${v}';cart=[];PF=baru();menu(false);draw();scrollTo(0,0)">${ikon(v)}${v}</button>`).join('');
  $('#app').innerHTML=`<h1>${tab}</h1>`+views[tab]();
+ tanda();
  if(tab!==draw.lalu){draw.lalu=tab;$('#app').animate?.([{opacity:0,transform:'translateY(14px)'},{opacity:1,transform:'none'}],250)}
 }
-function masuk(){act(async()=>{token=(await call('login',{user:val('u'),pin:val('p')})).token;sessionStorage.wt=token;tab='Kasir';cab='';tgl=hari();await load();if(S.me.role==='admin'){tab='Laporan';draw()}})}
+function masuk(){act(async()=>{token=(await call('login',{user:val('u'),pin:val('p')})).token;localStorage.wt=token;aktif();tab='Kasir';cab='';tgl=hari();await load();if(S.me.role==='admin'){tab='Laporan';draw()}})}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
-draw();if(token)act(load);
+// keluar otomatis setelah 5 menit tanpa aktivitas (diperiksa di HP, tidak membebani server)
+const BATAS=5*60*1000,aktif=()=>{localStorage.wa=Date.now()},diam=()=>Date.now()-(+localStorage.wa||0)>BATAS;
+function periksaDiam(){if(token&&diam()){logout(true);msg('Keluar otomatis karena 5 menit tidak ada aktivitas')}}
+if(token&&diam()){token='';localStorage.removeItem('wt');localStorage.removeItem('wS')}
+if(typeof addEventListener==='function'){
+ for(const ev of ['pointerdown','keydown','input','scroll'])addEventListener(ev,()=>{if(token){periksaDiam();if(token)aktif()}},true);
+ addEventListener('visibilitychange',periksaDiam);
+}
+if(typeof setInterval==='function')setInterval(periksaDiam,15000);
+// buka dari data tersimpan di HP, perbarui di belakang
+if(token&&localStorage.wS){S=JSON.parse(localStorage.wS);cab=S.me.cabang}
+draw();
+if(token){if(S)kirimAntrean().then(()=>call('sync',{tgl})).then(d=>{pakai(d);if(!cart.length&&['Kasir','Laporan'].includes(tab))draw()}).catch(()=>{});else act(load)}
+if(typeof setInterval==='function')setInterval(()=>{if(token&&S&&tunda().length)kirimAntrean()},20000);
+if(typeof addEventListener==='function')addEventListener('online',()=>{if(token&&S)kirimAntrean()});

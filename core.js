@@ -73,13 +73,16 @@ function katalogPublik(db,slug){
  return{desa:c.nama,info:{wa:c.wa||'',alamat:c.alamat||'',jam:c.jam||'',pengumuman:c.pengumuman||''},
   produk:db.produk.filter(function(p){return p.id in jml}).map(function(p){return{nama:p.nama,jenis:p.jenis||'retail',syarat:p.syarat||'',foto:p.foto||'',satuan:p.satuan,stok:Math.round(jml[p.id]*1000)/1000}})};
 }
+// Kode produk = kunci utama. Kosong = dibuat otomatis (SUB001, RTL001, ...)
+function bersihKode(k){return String(k||'').toUpperCase().replace(/[^A-Z0-9_-]/g,'')}
+function kodeBaru(db,jenis){var a=jenis==='subsidi'?'SUB':'RTL',n=1,k;do{k=a+('00'+n++).slice(-3)}while(find(db.produk,k));return k}
 function handle(db,r){
- TABLES.forEach(function(t){db[t]=db[t]||[]});
+ TABLES.forEach(function(t){if(!(t in db))db[t]=[]}); // 'in' tidak memicu pembacaan tab
  if(r.action==='login'){
   var l=find(db.users,String(r.user).trim().toLowerCase());
   if(l&&l.kunci>Date.now())return{gagal:'Terlalu banyak percobaan. Coba lagi 15 menit lagi.'};
   if(!l||String(l.pin)!==String(r.pin)){if(l){l.salah=(l.salah||0)+1;if(l.salah>=5){l.salah=0;l.kunci=Date.now()+900000}}return{gagal:'Username atau PIN salah'}}
-  l.salah=0;var t=uid()+uid();l.tokens=(l.tokens||[]).slice(-4).concat(t);return{token:t};
+  l.salah=0;var t=uid()+uid();l.tokens=(l.tokens||[]).slice(-1).concat(t);return{token:t};
  }
  var me=db.users.filter(function(u){return r.token&&(u.tokens||[]).indexOf(r.token)>=0})[0];
  cek(me,'SESI: silakan masuk lagi');
@@ -148,11 +151,13 @@ function handle(db,r){
   if(!admin)akses(d.cabang);
   var nama=String(d.nama||'').trim(),code=String(d.barcode||'').trim(),sat=satuan(d.satuan);cek(nama,'Nama produk wajib');
   var info={kode:d.kode||'',barcode:code,nama:nama,jenis:d.jenis||'retail',syarat:d.syarat||'',foto:d.foto||''};
-  var p=d.id?find(db.produk,d.id):db.produk.filter(function(x){return code?x.barcode===code:x.nama.toLowerCase()===nama.toLowerCase()})[0];
-  if(!p){cek(!d.id,'Produk tidak ditemukan');p={id:'P'+uid(),satuan:sat};for(var k in info)p[k]=info[k];db.produk.push(p)}
+  cek(sat.length<=3,'Maksimal 3 satuan per produk');
+  var kd=bersihKode(d.kode),p=d.id?find(db.produk,d.id):(kd&&find(db.produk,kd))||db.produk.filter(function(x){return code?x.barcode===code:x.nama.toLowerCase()===nama.toLowerCase()})[0];
+  cek(!p||d.id||!kd||p.id!==kd||p.nama.toLowerCase()===nama.toLowerCase(),'Kode '+kd+' sudah dipakai '+(p&&p.nama));
+  if(!p){cek(!d.id,'Produk tidak ditemukan');var nid=kd||kodeBaru(db,info.jenis);p={id:nid,satuan:sat};for(var k in info)p[k]=info[k];p.kode=nid;db.produk.push(p)}
   else if(admin){
    var dasar=function(a){return a.filter(function(u){return u.isi===1}).map(function(u){return u.n})[0]};
-   cek(dasar(p.satuan)===dasar(sat),'Satuan dasar tidak boleh diganti');for(var k2 in info)p[k2]=info[k2];p.satuan=sat;
+   cek(dasar(p.satuan)===dasar(sat),'Satuan dasar tidak boleh diganti');for(var k2 in info)if(k2!=='kode')p[k2]=info[k2];p.satuan=sat;
   }
   if(!admin){
    var s=find(db.stok,d.cabang+'|'+p.id);
@@ -176,9 +181,12 @@ function handle(db,r){
   if(hs.qty)geser(db,d.cabang,d.pid,-hs.qty,'Hapus dari daftar',me.id);hs.off=true;
  }else if(r.action==='jual'){
   akses(d.cabang);
+  var jid=/^N[A-Z0-9]{8,30}$/.test(d.id)?d.id:'N'+uid().toUpperCase(),sudah=find(db.jual,jid);
+  if(sudah){cek(sudah.cabang===d.cabang,'Nomor nota bentrok');return sudah}
+  var wk=Date.parse(d.waktu);if(wk>Date.now()-7*864e5&&wk<Date.now()+6e5)now=new Date(wk).toISOString();
   var items=barang(db,d.items),total=Math.round(items.reduce(function(a,i){return a+i.qty*i.harga},0));
   var bayar=d.metode==='Tunai'?+d.bayar:total;cek(bayar>=total,'Uang dibayar kurang');
-  var j={id:'N'+uid().toUpperCase(),waktu:now,tgl:hari(),cabang:d.cabang,user:me.id,items:items,total:total,metode:d.metode,bayar:bayar,batal:false};
+  var j={id:jid,waktu:now,tgl:new Date(Date.parse(now)+25200000).toISOString().slice(0,10),cabang:d.cabang,user:me.id,items:items,total:total,metode:d.metode,bayar:bayar,batal:false};
   cekJatah(db,d.cabang,d.nik,items).forEach(function(h){db.jatah.push({id:uid(),tgl:hari(),pid:h.pid,nik:d.nik,kk:h.kk,qty:h.qty,cabang:d.cabang,nota:j.id,batal:false})});
   items.forEach(function(i){geser(db,d.cabang,i.pid,-i.qty*i.isi,'Jual '+j.id,me.id,i.pemilik)});
   db.jual.push(j);res=j;
@@ -220,7 +228,7 @@ function handle(db,r){
  }else if(r.action==='aturan'){
   cek(admin,'Khusus admin');var nm=String(d.nama||'').trim();cek(nm,'Nama produk wajib');
   var pr=db.produk.filter(function(x){return x.nama.toLowerCase()===nm.toLowerCase()})[0];
-  if(!pr){pr={id:'P'+uid(),barcode:'',nama:nm,satuan:satuan(d.satuan)};db.produk.push(pr)}
+  if(!pr){var nk=kodeBaru(db,'subsidi');pr={id:nk,kode:nk,barcode:'',nama:nm,jenis:'subsidi',satuan:satuan(d.satuan)};db.produk.push(pr)}
   var at=find(db.aturan,pr.id);if(!at){at={id:pr.id};db.aturan.push(at)}
   cek(+d.per>=0&&+d.maks>=1,'Periode dan maksimal tidak valid');at.dasar=d.dasar;at.per=+d.per;at.maks=+d.maks;
  }else if(r.action==='imporJatah'){
