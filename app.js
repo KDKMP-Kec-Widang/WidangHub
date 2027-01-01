@@ -143,7 +143,7 @@ ${kolom('syarat','Syarat/Kuota (keterangan)','text',k,'penuh')}${kolom('foto','L
 ${PF.lain.map((u,i)=>`<div class="form tiga">${[['n','Satuan lain','text'],['isi','Isi (satuan dasar)','number'],['harga','Harga','number']].map(([f,l,t])=>`<label>${l}<input type="${t}" value="${esc(u[f])}" ${k?'disabled':''} oninput="PF.lain[${i}].${f}=this.value"></label>`).join('')}${k?'':`<button onclick="PF.lain.splice(${i},1);draw()">Buang satuan</button>`}</div>`).join('')}
 ${!k&&PF.lain.length>=2?'':k?'<p>Data dan harga hanya diubah admin. Anda bisa mengubah stok.</p>':`<button class="w" onclick="PF.lain.push({n:'',isi:'',harga:''});draw()">+ Satuan lain (dus, sak, dll.)</button>`}
 <button class="p w" onclick="simpanProduk()">Simpan Produk</button>${PF.id?`<button class="w" onclick="PF=baru();draw()">Batal</button>`:''}</div>
-<div class="card tbl"><table><tr><th>Kode</th><th>Produk</th><th>Jenis</th><th>Harga</th>${adm?'':'<th>Stok</th><th>Rak</th>'}<th>Aksi</th></tr>${list.map(p=>{const d=p.satuan.find(u=>u.isi===1)||p.satuan[0];return`<tr><td>${esc(p.kode)}</td><td>${esc(p.nama)}</td><td><span class="tag">${esc(p.jenis||'retail')}</span></td><td>${rp(d.harga)}</td>${adm?'':`<td>${stok(p.id).qty} ${esc(d.n)}</td><td>${esc(stok(p.id).rak)}</td>`}<td><button onclick="edit('${p.id}')">Edit</button>${adm?'':` <button onclick="hapusProduk('${p.id}')">Hapus</button>`}</td></tr>`}).join('')}</table></div>`}
+<div class="card tbl"><h3>Daftar produk (${list.length})</h3><table><tr><th>Kode</th><th>Produk</th><th>Jenis</th><th>Harga</th>${adm?'':'<th>Stok</th><th>Rak</th>'}<th>Aksi</th></tr>${list.map(p=>{const d=p.satuan.find(u=>u.isi===1)||p.satuan[0];return`<tr><td>${esc(p.kode)}</td><td>${esc(p.nama)}</td><td><span class="tag">${esc(p.jenis||'retail')}</span></td><td>${rp(d.harga)}</td>${adm?'':`<td>${stok(p.id).qty} ${esc(d.n)}</td><td>${esc(stok(p.id).rak)}</td>`}<td><button onclick="edit('${p.id}')">Edit</button>${adm?'':` <button onclick="hapusProduk('${p.id}')">Hapus</button>`}</td></tr>`}).join('')}</table></div>`}
 function statistik(ok){const per={};ok.forEach(j=>j.items.forEach(i=>per[i.nama]=(per[i.nama]||0)+i.qty*i.harga));
  const total=ok.reduce((a,j)=>a+j.total,0),maks=Math.max(1,...Object.values(per));
  return`<div class="stat">${[[rp(total),'Penjualan'],[ok.length,'Nota'],[Object.keys(per).length,'Jenis barang'],[rp(ok.length?total/ok.length:0),'Rata-rata nota']].map(([v,l])=>`<div class="card"><b>${v}</b>${l}</div>`).join('')}</div>`+
@@ -206,7 +206,7 @@ return`${adm?'<p>Data baru masuk ke desa yang dipilih di atas.</p>':''}<div clas
 <details class="card"><summary>Hasil kurang tepat? Tempel teks dari Google Lens</summary><textarea id="lens" rows="5" style="width:100%"></textarea><button class="w" onclick="tempel()">Baca teks</button></details>
 <details class="card"><summary>Impor dari Excel / unduh CSV</summary><button class="w" onclick="unduh('pelanggan')">Unduh pelanggan</button><button class="w" onclick="unduh('jatah')">Unduh riwayat jatah</button>
 <button class="w" onclick="$('#ip').click()">Impor pelanggan (CSV)</button><input type="file" id="ip" accept=".csv" hidden onchange="impor(this,'pelanggan')">${adm?`<button class="w" onclick="$('#ij').click()">Impor riwayat jatah</button><input type="file" id="ij" accept=".csv" hidden onchange="impor(this,'jatah')">`:''}</details>
-<input placeholder="Cari nama / NIK / KK" value="${esc(kq)}" oninput="ketik(this.value)"><div class="card" id="daftar">Memuat data…</div>`},
+<input placeholder="Cari nama / NIK / KK" value="${esc(kq)}" oninput="ketik(this.value)"><details class="card"><summary>Daftar pelanggan</summary><div id="daftar">Memuat data…</div></details>`},
  Jatah:()=>`<h2>Aturan jatah subsidi</h2><div class="card"><label>Produk</label><select id="jn">${opt(S.produk.map(p=>[p.nama,p.nama]))}</select><label>Dasar</label><select id="jd"><option value="KK">Per KK</option><option value="NIK">Per NIK</option></select><label>Periode (hari), 0 = nonaktif</label><input id="jp" type="number"><label>Maksimal per periode</label><input id="jm" type="number">
 <button class="p w" onclick="send('aturan',{nama:val('jn'),dasar:val('jd'),per:val('jp'),maks:val('jm')},'Aturan disimpan')">Simpan aturan</button></div>${S.aturan.map(x=>`<div class="row"><span>${esc(prod(x.id).nama)}: maks ${x.maks} per ${x.dasar} tiap ${x.per} hari</span></div>`).join('')}`,
  Mutasi:()=>`<h2>Mutasi produk ${nm(cab)}</h2><select aria-label="Produk" onchange="F.pid=this.value">${opt([['','Semua produk'],...S.produk.map(p=>[p.id,p.nama])],F.pid)}</select>
@@ -237,6 +237,19 @@ ${masuk?`<input id="c${t.id}" placeholder="Catatan penerimaan"><button class="p"
 const IKON={Akun:'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 4-6 8-6s8 2 8 6',Kasir:'M3 4h2l2 12h11l2-8H6M9 20h.01M17 20h.01',Pelanggan:'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 7M18 15c3 .5 4 3 4 6',Produk:'M12 3l9 5v8l-9 5-9-5V8zM3 8l9 5 9-5M12 13v8',Titip:'M4 8h14l-3-3M20 16H6l3 3',Opname:'M9 4h6v3H9zM9 5H5v16h14V5h-4M8 14l3 3 5-6',Mutasi:'M12 8v4l3 2M4 12a8 8 0 102-5M4 3v5h5',Laporan:'M4 20h16M7 20v-7M12 20V5M17 20v-10',Jatah:'M4 6h16v4a2 2 0 000 4v4H4v-4a2 2 0 000-4zM10 9v6',Harga:'M3 3h8l10 10-8 8L3 11zM7.5 7.5h.01',Cabang:'M4 10v11h16V10M3 10l2-7h14l2 7zM10 21v-6h4v6'};
 const ikon=v=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${IKON[v]}"/></svg>`;
 function menu(on){$('#dr').classList.toggle('on',on)}
+// Semua bagian berjudul bisa dibuka/tutup; pilihan diingat selama aplikasi terbuka
+const BUKA={};
+function lipat(){
+ const app=$('#app');if(!document.createElement||!app.querySelectorAll)return;
+ const buat=(judul,kartu,isi)=>{const d=document.createElement('details'),s=document.createElement('summary');d.className='card';s.textContent=judul;d.appendChild(s);kartu.before(d);isi.forEach(n=>d.appendChild(n));return d};
+ app.querySelectorAll('.card').forEach(c=>{const h=c.firstElementChild;if(c.tagName!=='DIV'||!h||h.tagName!=='H3')return;
+  const d=buat(h.textContent,c,[...c.childNodes].filter(n=>n!==h));if(c.dataset.n!==undefined)d.dataset.n=c.dataset.n;c.remove()});
+ [...app.children].filter(e=>e.tagName==='H2').forEach(h=>{const isi=[];for(let n=h.nextSibling;n&&n.nodeName!=='H2';n=n.nextSibling)isi.push(n);buat(h.textContent,h,isi);h.remove()});
+ const semua=app.querySelectorAll('details');
+ semua.forEach(d=>{const t=d.querySelector('summary').textContent,k=tab+'|'+t.replace(/[0-9]/g,'');
+  d.open=k in BUKA?BUKA[k]:semua.length===1||/^(Stok opname|Ubah produk|Penjualan|Rincian|Semua cabang|Daftar pelanggan)/.test(t);
+  d.addEventListener('toggle',()=>{BUKA[k]=d.open})});
+}
 function draw(){
  const adm=S&&S.me.role==='admin',daftar=adm?['Laporan','Mutasi','Pelanggan','Jatah','Produk','Cabang','Akun']:['Kasir','Pelanggan','Produk','Titip','Opname','Mutasi','Laporan','Akun'];
  $('#mb').hidden=!S;
@@ -248,7 +261,7 @@ function draw(){
  $('#top').innerHTML=`${adm?`<select aria-label="Cabang" onchange="cab=this.value;cart=[];draw()">${opt(S.cabang.map(c=>[c.id,c.nama]),cab)}</select>`:'<b>Desa '+nm(cab)+'</b>'}<button onclick="act(load)">Muat ulang</button><button onclick="tab='Akun';cart=[];draw()">Ganti PIN</button><button onclick="logout()">Keluar</button><button id="tunda" onclick="tab='Laporan';draw()" hidden></button>`;
  $('#nav').innerHTML=daftar.map(v=>`<button class="${v===tab?'p':''}" onclick="tab='${v}';cart=[];PF=baru();menu(false);draw();scrollTo(0,0)">${ikon(v)}${v}</button>`).join('');
  $('#app').innerHTML=`<h1>${tab}</h1>`+views[tab]();
- tanda();
+ tanda();lipat();
  if(tab!==draw.lalu){draw.lalu=tab;$('#app').animate?.([{opacity:0,transform:'translateY(14px)'},{opacity:1,transform:'none'}],250)}
 }
 function masuk(){act(async()=>{token=(await call('login',{user:val('u'),pin:val('p')})).token;localStorage.wt=token;aktif();tab='Kasir';cab='';tgl=hari();await load();if(S.me.role==='admin'){tab='Laporan';draw()}})}
