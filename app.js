@@ -166,7 +166,8 @@ function kartuKatalog(){const c=S.cabang.find(x=>x.id===cab);if(!c)return'';
  if(IN.id!==c.id)IN={id:c.id,wa:c.wa||'',alamat:c.alamat||'',jam:c.jam||'',pengumuman:c.pengumuman||''};
  const link=new URL('katalog.html?desa='+slugDesa(c.nama),location.href).href;
  return`<div class="card"><h3>Katalog desa ${esc(c.nama)}</h3><input readonly value="${esc(link)}" onclick="this.select()"><button class="w" onclick="bagikan('${esc(link)}')">Bagikan link</button>${[['wa','Nomor WhatsApp'],['alamat','Alamat'],['jam','Jam buka'],['pengumuman','Pengumuman']].map(([f,l])=>`<label>${l}<input value="${esc(IN[f])}" oninput="IN.${f}=this.value"></label>`).join('')}<button class="p w" onclick="send('info',{...IN,cabang:cab},'Info katalog disimpan')">Simpan info katalog</button></div>`}
-function bagikan(u){navigator.share?navigator.share({url:u}).catch(()=>{}):open('https://wa.me/?text='+encodeURIComponent(u))}
+function bagikan(u){const t='🛒 Yuk belanja di Koperasi Desa Merah Putih '+(S.cabang.find(c=>c.id===cab)||{}).nama+'! Cek harga dan stok terbaru di sini:';
+ navigator.share?navigator.share({text:t+'\n'+u}).catch(()=>{}):open('https://wa.me/?text='+encodeURIComponent(t+'\n'+u))}
 const antre=()=>JSON.parse(localStorage.wq||'[]'),simpanAntre=q=>{localStorage.wq=JSON.stringify(q)};
 const tunda=()=>S?antre().filter(x=>x.user===S.me.id):[];
 const simpanS=()=>{try{if(S&&S.me.role!=='admin')localStorage.wS=JSON.stringify(S)}catch(e){}};
