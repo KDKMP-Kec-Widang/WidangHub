@@ -141,12 +141,14 @@ function handle(db,r){
    var baris=data.filter(function(x){return x.pid===pid}).map(function(x){
     var c=pm[x.nik]&&!pm[x.nik].hapus?pm[x.nik]:null,k=dusun(c),g=dsn(k);
     qty+=x.qty;kk[x.kk]=1;nik[x.nik]=1;harian[+x.tgl.slice(8)-1]+=x.qty;g.qty+=x.qty;g.kk[x.kk]=1;
-    var n=nota[x.nota];if(n)n.items.forEach(function(i){if(i.pid===pid)nilai+=i.qty*i.harga});
-    return{tgl:x.tgl,nik:x.nik,nama:c?c.nama:'(data dihapus)',dusun:k,rt:c?c.rt:'',rw:c?c.rw:'',qty:x.qty,desa:desa(x.cabang)};
+    var n=nota[x.nota],rpx=0;if(n)n.items.forEach(function(i){if(i.pid===pid)rpx+=i.qty*i.harga});nilai+=rpx;
+    return{tgl:x.tgl,nik:x.nik,nama:c?c.nama:'(data dihapus)',dusun:k,rt:c?c.rt:'',rw:c?c.rw:'',qty:x.qty,desa:desa(x.cabang),kk:x.kk,nilai:rpx};
    }).sort(function(a,b){return a.tgl<b.tgl?-1:1});
    var semuaKK={};warga.forEach(function(x){semuaKK[x.kk]=1});
    var stok=0;db.stok.forEach(function(s){var a=s.id.split('|');if(a[1]===pid&&(!cb||a[0]===cb))stok+=s.qty});
-   return{nama:p.nama,satuan:p.satuan[0].n,qty:qty,transaksi:baris.length,penerima:Object.keys(nik).length,kk:Object.keys(kk).length,
+   var sisa={};warga.forEach(function(x){if(!kk[x.kk]){var b=sisa[x.kk]||(sisa[x.kk]={kk:x.kk,anggota:[],dusun:dusun(x),rt:x.rt,rw:x.rw});b.anggota.push(x.nama)}});
+   return{listBelum:Object.keys(sisa).map(function(k){return sisa[k]}),stokDesa:db.cabang.filter(function(g){return!cb||g.id===cb}).map(function(g){var s=find(db.stok,g.id+'|'+pid);return{desa:g.nama,qty:s?s.qty:0}}),
+    nama:p.nama,satuan:p.satuan[0].n,qty:qty,transaksi:baris.length,penerima:Object.keys(nik).length,kk:Object.keys(kk).length,
     kkTerdaftar:Object.keys(semuaKK).length,belum:Object.keys(semuaKK).filter(function(k){return!kk[k]}).length,nilai:Math.round(nilai),stok:stok,harian:harian,baris:baris,
     dusun:Object.keys(per).map(function(k){var g=per[k];return{nama:k,qty:g.qty,kk:Object.keys(g.kk).length,terdaftar:Object.keys(g.terdaftar).length}}).sort(function(a,b){return b.qty-a.qty})};
   })};
@@ -199,6 +201,9 @@ function handle(db,r){
  }else if(r.action==='info'){
   var ic=find(db.cabang,d.cabang);cek(ic&&(admin||me.cabang===ic.id),'Tidak punya akses ke desa ini');
   ['wa','alamat','jam','pengumuman'].forEach(function(f){ic[f]=String(d[f]||'').trim().slice(0,300)});
+ }else if(r.action==='topup'){
+  akses(d.cabang);var ts=find(db.stok,d.cabang+'|'+d.pid),tq=+d.jumlah;cek(ts&&!ts.off,'Produk tidak ditemukan');cek(tq>0,'Jumlah tambahan harus lebih dari 0');
+  geser(db,d.cabang,d.pid,tq,'Top up stok',me.id);
  }else if(r.action==='lokasi'){
   akses(d.cabang);var ls=find(db.stok,d.cabang+'|'+d.pid);cek(ls,'Produk tidak ditemukan');
   ls.rak=String(d.rak||'');ls.sisi=String(d.sisi||'');ls.lokGudang=String(d.lokGudang||'');
