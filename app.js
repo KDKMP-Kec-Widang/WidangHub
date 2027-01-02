@@ -339,7 +339,7 @@ function draw(){
   $('#mb').hidden=!S;lonceng();
  const desa=S&&S.cabang.find(c=>c.id===cab);$('#kat').hidden=!desa;if(desa)$('#kat').href='katalog.html?desa='+slugDesa(desa.nama);
  if(!S){$('#top').innerHTML='';$('#nav').innerHTML='';menu(false);
-  $('#app').innerHTML=`<div class="masuk card"><img src="${document.querySelector('header img').src}" alt=""><h3>Masuk</h3><input id="u" placeholder="Username" autocapitalize="off"><input id="p" type="password" inputmode="numeric" placeholder="PIN"><button class="p w" onclick="masuk()">Masuk</button>${API?'':'<p>Mode demo. Admin: admin / 123456. SPV: kasir1 / 111111.</p>'}</div>`;return}
+  $('#app').innerHTML=`<div class="masuk card"><img src="${document.querySelector('header img').src}" alt=""><h3>Masuk</h3><input id="u" placeholder="Username" autocapitalize="off" enterkeyhint="next" onkeydown="if(event.key==='Enter'){event.preventDefault();$('#p').focus()}"><input id="p" type="password" inputmode="numeric" placeholder="PIN" enterkeyhint="go" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();masuk()}"><button class="p w" onclick="masuk()">Masuk</button>${API?'':'<p>Mode demo. Admin: admin / 123456. SPV: kasir1 / 111111.</p>'}</div>`;return}
  if(!daftar.includes(tab))tab=daftar[0];
  if(cam){cam.stop().catch(()=>{});cam=null}
  $('#top').innerHTML=`${adm?`<select aria-label="Cabang" onchange="cab=this.value;cart=[];draw()">${opt(S.cabang.map(c=>[c.id,c.nama]),cab)}</select>`:'<b>Desa '+nm(cab)+'</b>'}<button onclick="act(load)">Muat ulang</button><button onclick="tab='Akun';cart=[];draw()">Ganti PIN</button><button onclick="logout()">Keluar</button><button id="tunda" onclick="tab='Laporan';draw()" hidden></button>`;
