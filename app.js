@@ -66,7 +66,7 @@ function ajukan(){
  const items=S.produk.filter(p=>stok(p.id)).map(p=>{
   let isi=false;const n=l=>p.satuan.reduce((t,u,k)=>{const v=hit[kunci(p.id,l,k)];if(v)isi=true;return t+(+v||0)*u.isi},0);
   const x={pid:p.id,display:n('d'),gudang:n('g')};return isi?x:null}).filter(Boolean);
- act(async()=>{await call('opname',{cabang:cab,items,catatan:ctt.trim()});hit={};ctt='';await load();msg('Opname disimpan, stok diperbarui')});
+ act(async()=>{if(!items.length)throw Error('Belum ada barang yang dihitung');for(let i=0;i<items.length;i+=200)await call('opname',{cabang:cab,items:items.slice(i,i+200),catatan:ctt.trim()});hit={};ctt='';await load();msg('Opname disimpan, stok diperbarui')});
 }
 const kotak=(p,l,label)=>`<div class="row"><span>${label}</span>${p.satuan.map((u,k)=>`<input type="number" min="0" step="any" placeholder="${esc(u.n)}" aria-label="${label} ${esc(u.n)}" value="${esc(hit[kunci(p.id,l,k)]||'')}" oninput="hit[kunci('${p.id}','${l}',${k})]=this.value">`).join('')}</div>`;
 const riwayat=()=>S.opname.filter(o=>o.cabang===cab).reverse().map(o=>`<div style="border-bottom:3px solid var(--g);padding:8px 0"><b>${o.id}</b><br>${new Date(o.waktu).toLocaleString('id-ID')}, oleh ${esc(o.user)}
@@ -152,12 +152,13 @@ const LK={};
 function lokasi(pid,s){const k=cab+'|'+pid,v=LK[k]||={rak:s.rak||'',sisi:s.sisi||'',lokGudang:s.lokGudang||''};
  return`<div class="form">${[['rak','Rak nomor'],['sisi','Posisi (kiri, kanan, atas, bawah)'],['lokGudang','Lokasi di gudang']].map(([f,l])=>`<label class="${f==='lokGudang'?'penuh':''}">${l}<input value="${esc(v[f])}" oninput="LK['${k}'].${f}=this.value"></label>`).join('')}</div><button onclick="simpanLokasi('${pid}')">Simpan lokasi</button>`}
 function simpanLokasi(pid){send('lokasi',{cabang:cab,pid,...LK[cab+'|'+pid]},'Lokasi disimpan')}
-let rakF='';
+let rakF='',urutan='nama';
 const rakDari=p=>String(stok(p.id).rak||'').trim();
 const namaRak=r=>/^\d+$/.test(r)?'Rak '+r:r;
 function daftarRak(){const r=[...new Set(S.produk.filter(p=>stok(p.id)).map(rakDari).filter(Boolean))].sort((x,y)=>x.localeCompare(y,'id',{numeric:true}));
  return opt([['','Semua rak'],...r.map(x=>[x,namaRak(x)]),['-','Belum ada rak']],rakF)}
 const produkOpname=()=>S.produk.filter(p=>stok(p.id)&&(!rakF||(rakF==='-'?!rakDari(p):rakDari(p)===rakF))).sort((x,y)=>rakDari(x).localeCompare(rakDari(y),'id',{numeric:true})||x.nama.localeCompare(y.nama));
+const urutkan=a=>{const f={nama:(x,y)=>x.nama.localeCompare(y.nama),za:(x,y)=>y.nama.localeCompare(x.nama),sedikit:(x,y)=>stok(x.id).qty-stok(y.id).qty,banyak:(x,y)=>stok(y.id).qty-stok(x.id).qty,lama:(x,y)=>String(stok(x.id).dihitung||'').localeCompare(String(stok(y.id).dihitung||''))}[urutan];return f?[...a].sort(f):a};
 function gantiPin(){if(val('pb')!==val('pu'))return msg('Ulangan PIN baru tidak sama');send('gantiPin',{lama:val('pl'),baru:val('pb')},'PIN diganti')}
 function resetPin(i){const u=S.akun[i],pin=prompt('PIN baru untuk '+u.id+' (minimal 6 angka)');if(pin)send('akun',{user:u.id,cabang:u.cabang,pin:pin.trim()},'PIN '+u.id+' direset')}
 let IN={};
@@ -197,6 +198,9 @@ function tanda(){const b=$('#tunda');if(b){const n=tunda().length;b.hidden=!n;b.
 function ulang(id){simpanAntre(antre().map(y=>y.id===id?{...y,gagal:''}:y));kirimAntrean().then(()=>act(load))}
 function buang(id){if(confirm('Hapus nota yang belum terkirim ini? Penjualan tidak akan tercatat.')){simpanAntre(antre().filter(y=>y.id!==id));act(async()=>{await load();draw()})}}
 const daftarTunda=()=>tunda().map(x=>`<div class="row"><span>${x.nota.id}: ${rp(x.nota.total)}<br><small>${x.gagal?'Ditolak: '+esc(x.gagal):'Menunggu dikirim'}</small></span>${x.gagal?`<button onclick="ulang('${x.id}')">Kirim ulang</button><button onclick="buang('${x.id}')">Hapus</button>`:''}</div>`).join('');
+function teksSelisih(p){let ada=false,t=0;for(const l of ['d','g'])p.satuan.forEach((u,k)=>{const v=hit[kunci(p.id,l,k)];if(v){ada=true;t+=v*u.isi}});
+ if(!ada)return'-';const x=Math.round((t-stok(p.id).qty)*1000)/1000;return x?`<strong>${x>0?'+':''}${x}</strong>`:'✓'}
+function selisih(pid){$('#s_'+pid).innerHTML=teksSelisih(prod(pid))}
 const views={
  Akun:()=>`<div class="card"><h3>Ganti PIN, akun ${esc(S.me.id)}</h3>${[['pl','PIN lama'],['pb','PIN baru (minimal 6 angka)'],['pu','Ulangi PIN baru']].map(([i,l])=>`<label>${l}<input id="${i}" type="password" inputmode="numeric"></label>`).join('')}<button class="p w" onclick="gantiPin()">Simpan PIN baru</button></div>`+kartuKatalog(),
  Pelanggan:()=>{const adm=S.me.role==='admin';setTimeout(()=>{kkRender();H&&H.cab===cab?daftarPel():(hal=1,pilih.clear(),cari())});
@@ -214,9 +218,11 @@ return`${adm?'<p>Data baru masuk ke desa yang dipilih di atas.</p>':''}<div clas
  (M.ringkas?`<p><b>Stok sendiri:</b> awal ${M.ringkas.awal}, masuk ${M.ringkas.masuk}, keluar ${M.ringkas.keluar}, akhir ${M.ringkas.akhir}</p>`:'')+`<p>Menampilkan ${M.baris.length} dari ${M.total} catatan, terbaru di atas.</p>`+
  M.baris.map(x=>{const p=prod(x.pid);return`<div class="row"><span><b>${esc(p?.nama)}</b>: ${x.delta>0?'+':''}${x.delta} ${esc(p?.satuan.find(u=>u.isi===1)?.n)}, sisa ${x.sisa}<br><small>${esc(x.ket)}${x.pem===cab?', di gerai '+nm(x.cabang):''}<br>Oleh ${esc(x.user)}, ${new Date(x.waktu).toLocaleString('id-ID')}</small></span></div>`}).join('')+
  (M.total>M.baris.length?`<button onclick="mutasi(F.batas+200)">Muat lebih banyak</button>`:''):''),
- Opname:()=>`<h2>Stok opname</h2><p>Isi jumlah fisik. Barang yang dikosongkan semua tidak ikut dihitung.</p><label>Filter rak<select onchange="rakF=this.value;draw()">${daftarRak()}</select></label><input placeholder="Cari nama atau barcode" oninput="filter(this.value)">
-${produkOpname().map(p=>{const s=stok(p.id);return`<div data-n="${esc((p.nama+' '+p.barcode).toLowerCase())}" class="card"><h3>${esc(p.nama)}</h3><span class="tag">${rakDari(p)?esc(namaRak(rakDari(p))):'Belum ada rak'}</span><div class="total">Stok sistem: ${s.qty} ${esc((p.satuan.find(u=>u.isi===1)||{}).n)}</div>${lokasi(p.id,s)}<small>${s.dihitung?`Terakhir dihitung ${new Date(s.dihitung).toLocaleDateString('id-ID')}: display ${s.display}, gudang ${s.gudang}`:'Belum pernah dihitung'}</small>${kotak(p,'d','Display')}${kotak(p,'g','Gudang')}</div>`}).join('')}
-<input placeholder="Catatan (wajib jika ada selisih)" value="${esc(ctt)}" oninput="ctt=this.value"><button class="p" onclick="ajukan()">Simpan opname</button><h2>Riwayat opname</h2>`+riwayat(),
+ Opname:()=>{const a=urutkan(produkOpname());return`<h2>Stok opname</h2><p>Isi jumlah fisik. Baris yang dikosongkan tidak dihitung.</p><label>Filter rak<select onchange="rakF=this.value;draw()">${daftarRak()}</select></label><label>Urutkan<select onchange="urutan=this.value;draw()">${opt([['nama','Nama A ke Z'],['za','Nama Z ke A'],['rak','Nomor rak'],['sedikit','Stok paling sedikit'],['banyak','Stok paling banyak'],['lama','Paling lama belum dihitung']],urutan)}</select></label><input placeholder="Cari nama atau barcode" oninput="filter(this.value)">
+<div class="tbl"><table class="op"><tr><th>Produk</th><th>Sistem</th><th>Display</th><th>Gudang</th><th>Selisih</th></tr>${a.map(p=>{const s=stok(p.id),d=p.satuan.find(u=>u.isi===1)||p.satuan[0];
+ const isi=l=>p.satuan.map((u,k)=>`<input type="number" min="0" step="any" inputmode="decimal" placeholder="${esc(u.n)}" aria-label="${esc(p.nama)} ${l==='d'?'display':'gudang'} ${esc(u.n)}" value="${esc(hit[kunci(p.id,l,k)]||'')}" oninput="hit[kunci('${p.id}','${l}',${k})]=this.value;selisih('${p.id}')">`).join('');
+ return`<tr data-n="${esc((p.nama+' '+p.barcode).toLowerCase())}"><td><b>${esc(p.nama)}</b><br><small>${rakDari(p)?esc(namaRak(rakDari(p))+' '+(s.sisi||'')):'Belum ada rak'}</small></td><td>${s.qty}<br><small>${esc(d.n)}</small></td><td>${isi('d')}</td><td>${isi('g')}</td><td id="s_${p.id}">${teksSelisih(p)}</td></tr>`}).join('')}</table></div>
+<input placeholder="Catatan (wajib jika ada selisih)" value="${esc(ctt)}" oninput="ctt=this.value"><button class="p w" onclick="ajukan()">Simpan opname</button><h2>Riwayat opname</h2>`+riwayat()},
  Kasir:()=>`<div class="pos"><section>${katalog()}</section><section>${lines()}<div class="total">${rp(total())}</div>${berjatah()?`<input inputmode="numeric" aria-label="NIK member" placeholder="Scan kartu member / NIK" value="${esc(nik)}" oninput="nik=this.value.trim()"><button onclick="camera()">Scan kartu</button> <button onclick="cekNik()">Cek jatah</button>`:''}
 <select id="metode" onchange="metode=this.value">${opt([['Tunai','Tunai'],['QRIS','QRIS statis'],['Transfer','Transfer bank']],metode)}</select><input id="bayar" value="${esc(uang)}" oninput="uang=this.value" type="number" placeholder="Uang diterima (tunai)"><button class="p" style="width:100%" onclick="jual()">Bayar</button></section></div>`,
  Produk:()=>produkView(),
