@@ -312,7 +312,23 @@ header{position:relative}.brand-title,.brand-title~*{padding-right:98px}
 #installBtn{position:absolute;right:10px;top:50%;transform:translateY(-50%);z-index:5;width:auto;background:#c8102e;color:#fff;border:0;border-radius:10px;padding:8px 10px;font-size:12px;font-weight:700;line-height:1.2;max-width:90px}
 #installBtn.hidden{display:none}
 @media(max-width:600px){div:has(>#installBtn){min-height:0;margin:0;padding:0}}
-</style></head>
+</style><script>
+const SLUG_AWAL = new URLSearchParams(location.search).get('desa') || localStorage.getItem('kat_desa') || 'tegalrejo';
+// Tiap desa punya aplikasi katalog sendiri
+function pasangManifest(desa) {
+  if (pasangManifest.desa === desa) return;
+  pasangManifest.desa = desa;
+  const nama = 'Katalog KDKMP ' + desa, alamat = new URL('katalog.html?desa=' + encodeURIComponent(SLUG_AWAL), location.href).href;
+  const ikon = n => ({ src: new URL('ikon-katalog-' + n + '.png', location.href).href, sizes: n + 'x' + n, type: 'image/png', purpose: 'any' });
+  const m = { id: alamat, name: nama, short_name: nama, start_url: alamat, scope: new URL('katalog.html', location.href).href,
+    display: 'standalone', background_color: '#ffffff', theme_color: '#c8102e', icons: [ikon(192), ikon(512)] };
+  document.getElementById('manifestKatalog').href = 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify(m));
+  document.querySelector('meta[name="apple-mobile-web-app-title"]').content = nama;
+}
+pasangManifest(SLUG_AWAL.split('-').map(k => k.charAt(0).toUpperCase() + k.slice(1)).join(' '));
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+</script>
+</head>
 <body>
 <header>
   <div class="wrap top">
@@ -667,17 +683,6 @@ async function fetchSheetsItems(url) {
     const u = p.satuan.find(x => x.isi === 1) || p.satuan[0];
     return { id: String(n), name: escapeAttr(p.nama), category: p.jenis, unit: escapeAttr(u.n), price: u.harga, stock: p.stok, quotaNote: escapeAttr(p.syarat), imageUrl: p.foto };
   });
-}
-// Tiap desa punya aplikasi katalog sendiri
-function pasangManifest(desa) {
-  if (pasangManifest.desa === desa) return;
-  pasangManifest.desa = desa;
-  const nama = 'Katalog KDKMP ' + desa, alamat = new URL('katalog.html?desa=' + encodeURIComponent(SLUG), location.href).href;
-  const ikon = n => ({ src: new URL('ikon-katalog-' + n + '.png', location.href).href, sizes: n + 'x' + n, type: 'image/png', purpose: 'any' });
-  const m = { id: alamat, name: nama, short_name: nama, start_url: alamat, scope: new URL('katalog.html', location.href).href,
-    display: 'standalone', background_color: '#ffffff', theme_color: '#c8102e', icons: [ikon(192), ikon(512)] };
-  document.getElementById('manifestKatalog').href = 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify(m));
-  document.querySelector('meta[name="apple-mobile-web-app-title"]').content = nama;
 }
 function isiGerai(d) {
   pasangManifest(d.desa);
