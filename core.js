@@ -191,7 +191,8 @@ function handle(db,r){
    var s=find(db.stok,d.cabang+'|'+p.id);
    if(!s){s={id:d.cabang+'|'+p.id,qty:0};db.stok.push(s)}
    s.off=false;
-   ['rak','sisi','lokGudang'].forEach(function(f){if(d[f]!==undefined)s[f]=String(d[f]).trim()});
+   if(d.min!==undefined){if(d.min===''){delete s.min}else{cek(+d.min>=0,'Batas minimum tidak boleh minus');s.min=+d.min}}
+   ['rak','sisi','lokGudang','exp'].forEach(function(f){if(d[f]!==undefined)s[f]=String(d[f]).trim()});
    if(d.stok!==''){cek(+d.stok>=0,'Stok tidak boleh minus');geser(db,d.cabang,p.id,+d.stok-s.qty,'Atur stok',me.id)}
   }
  }else if(r.action==='gantiPin'){
@@ -203,6 +204,7 @@ function handle(db,r){
   ['wa','alamat','jam','pengumuman'].forEach(function(f){ic[f]=String(d[f]||'').trim().slice(0,300)});
  }else if(r.action==='topup'){
   akses(d.cabang);var ts=find(db.stok,d.cabang+'|'+d.pid),tq=+d.jumlah;cek(ts&&!ts.off,'Produk tidak ditemukan');cek(tq>0,'Jumlah tambahan harus lebih dari 0');
+  if(d.exp)ts.exp=(ts.qty>0&&ts.exp&&ts.exp<d.exp)?ts.exp:String(d.exp); // simpan tanggal terdekat
   geser(db,d.cabang,d.pid,tq,'Top up stok',me.id);
  }else if(r.action==='lokasi'){
   akses(d.cabang);var ls=find(db.stok,d.cabang+'|'+d.pid);cek(ls,'Produk tidak ditemukan');

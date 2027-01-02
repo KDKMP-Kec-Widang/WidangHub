@@ -138,11 +138,11 @@ function impor(input,jenis){const f=input.files[0];input.value='';if(!f)return;a
  const rows=d.map(b=>Object.fromEntries(Object.entries(map).map(([x,n])=>[x,b[k(n)]||''])));let baru=0,lewat=0;
  for(let i=0;i<rows.length;i+=500){const r=await call(jenis==='pelanggan'?'simpanPel':'imporJatah',{cabang:cab,impor:true,rows:rows.slice(i,i+500)});baru+=r.baru;lewat+=r.lewat}
  msg(`Impor selesai: ${baru} masuk, ${lewat} dilewati`)})}
-const baru=()=>({id:'',kode:'',barcode:'',nama:'',jenis:'retail',dasar:'pcs',harga:'',stok:'',syarat:'',foto:'',rak:'',sisi:'',lokGudang:'',lain:[]});
+const baru=()=>({id:'',kode:'',barcode:'',nama:'',jenis:'retail',dasar:'pcs',harga:'',stok:'',syarat:'',foto:'',rak:'',sisi:'',lokGudang:'',min:'',exp:'',lain:[]});
 let PF=baru();
 const fotoUrl=v=>{const m=String(v).match(/\/d\/([\w-]{20,})|[?&]id=([\w-]{20,})/);return m?'https://drive.google.com/thumbnail?sz=w400&id='+(m[1]||m[2]):String(v).startsWith('https://')?v:''};
 const gambar=p=>p.foto?`<img class="av" src="${esc(p.foto)}" alt="" loading="lazy">`:`<span class="av">${esc(p.nama[0])}</span>`;
-function edit(id){const p=prod(id),d=p.satuan.find(u=>u.isi===1)||p.satuan[0];PF={...baru(),...p,dasar:d.n,harga:d.harga,stok:stok(id)?.qty??'',rak:stok(id)?.rak||'',sisi:stok(id)?.sisi||'',lokGudang:stok(id)?.lokGudang||'',lain:p.satuan.filter(u=>u!==d).map(u=>({...u}))};draw();scrollTo(0,0)}
+function edit(id){const p=prod(id),d=p.satuan.find(u=>u.isi===1)||p.satuan[0];PF={...baru(),...p,dasar:d.n,harga:d.harga,stok:stok(id)?.qty??'',rak:stok(id)?.rak||'',sisi:stok(id)?.sisi||'',lokGudang:stok(id)?.lokGudang||'',min:stok(id)?.min??'',exp:stok(id)?.exp||'',lain:p.satuan.filter(u=>u!==d).map(u=>({...u}))};draw();scrollTo(0,0)}
 function simpanProduk(){const bersih=v=>String(v).replace(/[:,]/g,'').trim();
  const satuan=[[PF.dasar,1,PF.harga],...PF.lain.map(u=>[u.n,u.isi,u.harga])].map(u=>[bersih(u[0]),u[1],u[2]].join(':')).join(',');
  if(PF.harga==='')return msg('Harga wajib diisi');
@@ -155,7 +155,7 @@ function produkLain(){const a=S.produk.filter(p=>!stok(p.id));
 function produkView(){const adm=S.me.role==='admin',k=!adm&&!!PF.id,list=adm?S.produk:S.produk.filter(p=>stok(p.id));
  return(adm||PF.id?'':produkLain())+`<div class="card"><h3>${PF.id?'Ubah produk':'Tambah produk'}</h3><div class="form">${kolom('kode','Kode (kosong = otomatis)','text',!!PF.id)}${kolom('barcode','Barcode','text',k)}${kolom('nama','Nama produk','text',k,'penuh')}
 <label>Jenis<select ${k?'disabled':''} onchange="PF.jenis=this.value">${opt([['subsidi','Subsidi'],['retail','Retail']],PF.jenis)}</select></label>${kolom('dasar','Satuan dasar','text',!!PF.id)}${kolom('harga','Harga per satuan dasar','number',k)}${adm?'':kolom('stok','Stok (satuan dasar)','number')}
-${adm?'':kolom('rak','Rak nomor')+kolom('sisi','Posisi (kiri, kanan, atas, bawah)')+kolom('lokGudang','Lokasi di gudang','text',false,'penuh')}
+${adm?'':kolom('rak','Rak nomor')+kolom('sisi','Posisi (kiri, kanan, atas, bawah)')+kolom('lokGudang','Lokasi di gudang','text',false,'penuh')+kolom('min','Batas stok menipis (kosong = 5)','number')+kolom('exp','Tanggal kedaluwarsa','date')}
 ${kolom('syarat','Syarat/Kuota (keterangan)','text',k,'penuh')}${kolom('foto','Link foto Google Drive','text',k,'penuh')}</div>
 ${PF.lain.map((u,i)=>`<div class="form tiga">${[['n','Satuan lain','text'],['isi','Isi (satuan dasar)','number'],['harga','Harga','number']].map(([f,l,t])=>`<label>${l}<input type="${t}" value="${esc(u[f])}" ${k?'disabled':''} oninput="PF.lain[${i}].${f}=this.value"></label>`).join('')}${k?'':`<button onclick="PF.lain.splice(${i},1);draw()">Buang satuan</button>`}</div>`).join('')}
 ${!k&&PF.lain.length>=2?'':k?'<p>Data dan harga hanya diubah admin. Anda bisa mengubah stok.</p>':`<button class="w" onclick="PF.lain.push({n:'',isi:'',harga:''});draw()">+ Satuan lain (dus, sak, dll.)</button>`}
@@ -256,9 +256,29 @@ const teksKembali=()=>{const k=+uang-Math.round(total());return uang&&metode==='
 function isiUang(v){uang=String(v);$('#bayar').value=v;$('#kembali').textContent=teksKembali()}
 const saran=()=>metode!=='Tunai'?'':`<div class="saran">${pecahan(Math.round(total())).map((v,i)=>`<button onclick="isiUang(${v})">${i?'':'<small>Uang pas</small>'}${angka(v)}</button>`).join('')}</div>`;
 function topup(id){const p=prod(id),d=p.satuan.find(u=>u.isi===1)||p.satuan[0];
- $('#pop').innerHTML=`<div class="latar" onclick="if(event.target===this)tutupPop()"><div class="kotakpop" role="dialog"><div class="kepala"><b>Tambah stok</b><button onclick="tutupPop()" aria-label="Tutup">✕</button></div><p>${esc(p.nama)}<br>Stok sekarang: ${stok(id).qty} ${esc(d.n)}</p><label>Jumlah masuk<input id="tj" type="number" min="0" step="any" inputmode="decimal"></label><label>Satuan<select id="ts">${opt(p.satuan.map(u=>[u.isi,u.n+(u.isi>1?' (isi '+u.isi+')':'')]),d.isi)}</select></label><button class="p w" onclick="simpanTopup('${id}')">Tambah ke stok</button></div></div>`}
-function simpanTopup(pid){const jumlah=Math.round(+val('tj')*+val('ts')*1000)/1000;if(!(jumlah>0))return msg('Isi jumlah yang masuk');
- act(async()=>{await call('topup',{cabang:cab,pid,jumlah});tutupPop();await load();msg('Stok ditambah')})}
+ $('#pop').innerHTML=`<div class="latar" onclick="if(event.target===this)tutupPop()"><div class="kotakpop" role="dialog"><div class="kepala"><b>Tambah stok</b><button onclick="tutupPop()" aria-label="Tutup">✕</button></div><p>${esc(p.nama)}<br>Stok sekarang: ${stok(id).qty} ${esc(d.n)}</p><label>Jumlah masuk<input id="tj" type="number" min="0" step="any" inputmode="decimal"></label><label>Satuan<select id="ts">${opt(p.satuan.map(u=>[u.isi,u.n+(u.isi>1?' (isi '+u.isi+')':'')]),d.isi)}</select></label><label>Kedaluwarsa barang masuk (boleh kosong)<input id="te" type="date"></label><button class="p w" onclick="simpanTopup('${id}')">Tambah ke stok</button></div></div>`}
+function simpanTopup(pid){const exp=val('te'),jumlah=Math.round(+val('tj')*+val('ts')*1000)/1000;if(!(jumlah>0))return msg('Isi jumlah yang masuk');
+ act(async()=>{await call('topup',{cabang:cab,pid,jumlah,exp});tutupPop();await load();msg('Stok ditambah')})}
+// Notifikasi: dihitung dari data di HP, tanpa permintaan tambahan
+const dasar=p=>(p.satuan.find(u=>u.isi===1)||p.satuan[0]).n;
+function notif(){const h={habis:[],tipis:[],exp:[],masuk:[],titip:[]};if(!S||!cab)return h;
+ S.produk.forEach(p=>{const s=stok(p.id);if(!s)return;const min=s.min??5;
+  if(s.qty<=0)h.habis.push({p,s});else if(s.qty<=min)h.tipis.push({p,s});
+  if(s.exp&&s.qty>0){const sisa=Math.round((Date.parse(s.exp)-Date.parse(hari()))/864e5);if(sisa<=30)h.exp.push({p,s,sisa})}});
+ h.exp.sort((a,b)=>a.sisa-b.sisa);h.masuk=S.transfer.filter(t=>t.ke===cab&&t.status==='IN_TRANSIT');h.titip=titipan().filter(t=>t.di===cab);return h}
+function lonceng(){const b=$('#bel');if(!b)return;const h=notif(),n=h.habis.length+h.tipis.length+h.exp.length+h.masuk.length;
+ b.hidden=!S;$('#jml').hidden=!n;$('#jml').textContent=n>99?'99+':n}
+function bukaNotif(){const h=notif(),adm=S.me.role==='admin';
+ const baris=(isi,tombol='')=>`<div class="row"><span>${isi}</span>${tombol}</div>`,tambah=p=>adm?'':`<button onclick="topup('${p.id}')">+ Stok</button>`;
+ const bag=(judul,a)=>a.length?`<h3>${judul} (${a.length})</h3>${a.join('')}`:'';
+ const isi=bag('Titipan menunggu diterima',h.masuk.map(t=>baris(`<b>Dari ${nm(t.dari)}</b><br><small>${t.items.map(i=>esc(i.nama)+' '+i.qty+' '+esc(i.sat)).join(', ')}</small>`,adm?'':`<button class="p" onclick="tutupPop();tab='Titip';BUKA['Titip|Riwayat titip']=true;draw()">Buka</button>`)))+
+  bag('Kedaluwarsa',h.exp.map(x=>baris(`<b>${esc(x.p.nama)}</b><br><small>${x.s.exp}: ${x.sisa<0?'SUDAH LEWAT':x.sisa===0?'hari ini':x.sisa+' hari lagi'}</small>`)))+
+  bag('Stok habis',h.habis.map(x=>baris(`<b>${esc(x.p.nama)}</b>`,tambah(x.p))))+
+  bag('Stok menipis',h.tipis.map(x=>baris(`<b>${esc(x.p.nama)}</b><br><small>Sisa ${x.s.qty} ${esc(dasar(x.p))}</small>`,tambah(x.p))))+
+  bag('Barang titipan di gerai Anda',h.titip.map(t=>baris(`<b>${esc(prod(t.pid)?.nama)}</b><br><small>Milik ${nm(t.pem)}, sisa ${t.qty}</small>`)));
+ $('#pop').innerHTML=`<div class="latar" onclick="if(event.target===this)tutupPop()"><div class="kotakpop" role="dialog"><div class="kepala"><b>Notifikasi, ${nm(cab)}</b><button onclick="tutupPop()" aria-label="Tutup">✕</button></div><div class="isi">${isi||'<p>Semua aman.</p>'}</div></div></div>`}
+// periksa titipan baru tiap 3 menit saat aplikasi sedang dibuka
+if(typeof setInterval==='function')setInterval(()=>{if(token&&S&&!busy&&!document.hidden&&navigator.onLine!==false)call('sync',{tgl}).then(d=>{pakai(d);lonceng()}).catch(()=>{})},180000);
 const views={
  Akun:()=>`<div class="card"><h3>Ganti PIN, akun ${esc(S.me.id)}</h3>${[['pl','PIN lama'],['pb','PIN baru (minimal 6 angka)'],['pu','Ulangi PIN baru']].map(([i,l])=>`<label>${l}<input id="${i}" type="password" inputmode="numeric"></label>`).join('')}<button class="p w" onclick="gantiPin()">Simpan PIN baru</button></div>`+kartuKatalog(),
  Pelanggan:()=>{const adm=S.me.role==='admin';setTimeout(()=>{kkRender();H&&H.cab===cab?daftarPel():(hal=1,pilih.clear(),cari())});
@@ -316,7 +336,7 @@ function lipat(){
 }
 function draw(){
  const adm=S&&S.me.role==='admin',daftar=adm?['Laporan','Mutasi','Pelanggan','Jatah','Produk','Cabang','Akun']:['Kasir','Pelanggan','Produk','Titip','Opname','Mutasi','Laporan','Akun'];
- $('#mb').hidden=!S;
+  $('#mb').hidden=!S;lonceng();
  const desa=S&&S.cabang.find(c=>c.id===cab);$('#kat').hidden=!desa;if(desa)$('#kat').href='katalog.html?desa='+slugDesa(desa.nama);
  if(!S){$('#top').innerHTML='';$('#nav').innerHTML='';menu(false);
   $('#app').innerHTML=`<div class="masuk card"><img src="${document.querySelector('header img').src}" alt=""><h3>Masuk</h3><input id="u" placeholder="Username" autocapitalize="off"><input id="p" type="password" inputmode="numeric" placeholder="PIN"><button class="p w" onclick="masuk()">Masuk</button>${API?'':'<p>Mode demo. Admin: admin / 123456. SPV: kasir1 / 111111.</p>'}</div>`;return}
