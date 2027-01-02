@@ -125,6 +125,32 @@ function handle(db,r){
   var semua=a.slice().reverse(),per=d.per===undefined?50:+d.per,mulai=per?((+d.hal||1)-1)*per:0;
   return{total:a.length,baris:semua.slice(mulai,mulai+(per||2000))};
  }
+ if(r.action==='subsidi'){
+  var cb=admin?String(d.cabang||''):me.cabang,bln=/^\d{4}-\d\d$/.test(d.bulan)?d.bulan:hari().slice(0,7),hariBln=new Date(+bln.slice(0,4),+bln.slice(5),0).getDate();
+  var pm={},nota={};db.pelanggan.forEach(function(x){pm[x.id]=x});db.jual.forEach(function(j){nota[j.id]=j});
+  var desa=function(id){return(find(db.cabang,id)||{}).nama||''};
+  var dusun=function(x){var t=String((x||{}).alamat||'').toUpperCase().replace(/\bDUSUN\b|\bDSN\b\.?/g,'DSN').replace(/\s+/g,' ').trim()||'(tanpa alamat)';return cb||!x?t:t+', '+desa(x.cabang)};
+  var warga=db.pelanggan.filter(function(x){return!x.hapus&&(!cb||x.cabang===cb)});
+  var data=db.jatah.filter(function(x){return!x.batal&&x.tgl.slice(0,7)===bln&&(!cb||x.cabang===cb)});
+  var ids=db.aturan.filter(function(a){return a.per>0}).map(function(a){return a.id});
+  data.forEach(function(x){if(ids.indexOf(x.pid)<0)ids.push(x.pid)});
+  return{bulan:bln,desa:cb?desa(cb):'Semua desa',produk:ids.map(function(pid){
+   var p=find(db.produk,pid)||{nama:pid,satuan:[{n:''}]},per={},kk={},nik={},harian=[],nilai=0,qty=0;for(var i=0;i<hariBln;i++)harian.push(0);
+   var dsn=function(k){return per[k]||(per[k]={nama:k,qty:0,kk:{},terdaftar:{}})};
+   warga.forEach(function(x){dsn(dusun(x)).terdaftar[x.kk]=1});
+   var baris=data.filter(function(x){return x.pid===pid}).map(function(x){
+    var c=pm[x.nik]&&!pm[x.nik].hapus?pm[x.nik]:null,k=dusun(c),g=dsn(k);
+    qty+=x.qty;kk[x.kk]=1;nik[x.nik]=1;harian[+x.tgl.slice(8)-1]+=x.qty;g.qty+=x.qty;g.kk[x.kk]=1;
+    var n=nota[x.nota];if(n)n.items.forEach(function(i){if(i.pid===pid)nilai+=i.qty*i.harga});
+    return{tgl:x.tgl,nik:x.nik,nama:c?c.nama:'(data dihapus)',dusun:k,rt:c?c.rt:'',rw:c?c.rw:'',qty:x.qty,desa:desa(x.cabang)};
+   }).sort(function(a,b){return a.tgl<b.tgl?-1:1});
+   var semuaKK={};warga.forEach(function(x){semuaKK[x.kk]=1});
+   var stok=0;db.stok.forEach(function(s){var a=s.id.split('|');if(a[1]===pid&&(!cb||a[0]===cb))stok+=s.qty});
+   return{nama:p.nama,satuan:p.satuan[0].n,qty:qty,transaksi:baris.length,penerima:Object.keys(nik).length,kk:Object.keys(kk).length,
+    kkTerdaftar:Object.keys(semuaKK).length,belum:Object.keys(semuaKK).filter(function(k){return!kk[k]}).length,nilai:Math.round(nilai),stok:stok,harian:harian,baris:baris,
+    dusun:Object.keys(per).map(function(k){var g=per[k];return{nama:k,qty:g.qty,kk:Object.keys(g.kk).length,terdaftar:Object.keys(g.terdaftar).length}}).sort(function(a,b){return b.qty-a.qty})};
+  })};
+ }
  if(r.action==='ekspor'){
   var ps=db.pelanggan.filter(punya);
   if(d.jenis==='pelanggan')return[['NIK','No KK','Nama','Alamat','RT','RW','Desa']].concat(ps.map(function(x){return[x.id,x.kk,x.nama,x.alamat,x.rt,x.rw,find(db.cabang,x.cabang).nama]}));

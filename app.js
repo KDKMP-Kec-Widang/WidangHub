@@ -7,8 +7,8 @@ async function call(action,data,tetap){
  // ID yang sama dipakai ulang bila permintaan yang sama dicoba lagi
  const key=action+JSON.stringify(data||{}),id=tetap||(pending[key]||=uid());
  // perubahan lain menunggu penjualan yang belum terkirim, agar stok tidak kacau
- if(!['login','jual','sync','cari','mutasi','ekspor','cek'].includes(action)&&tunda().length){await kirimAntrean();if(tunda().length)throw Error('Masih ada penjualan belum terkirim. Sambungkan internet atau periksa di Laporan.')}
- const sync=['sync','cari','mutasi','ekspor','cek'].includes(action)?undefined:{tgl};
+ if(!['login','jual','sync','cari','mutasi','ekspor','cek','subsidi'].includes(action)&&tunda().length){await kirimAntrean();if(tunda().length)throw Error('Masih ada penjualan belum terkirim. Sambungkan internet atau periksa di Laporan.')}
+ const sync=['sync','cari','mutasi','ekspor','cek','subsidi'].includes(action)?undefined:{tgl};
  const req={action,data,token,sync,client_tx_id:id,...(action==='login'?data:{})};
  let out;
  if(API){const r=await fetch(API,{method:'POST',body:JSON.stringify(req)});out=await r.json()}
@@ -27,7 +27,7 @@ async function act(fn){
 }
 async function load(){if(Date.now()-segar>1500)pakai(await call('sync',{tgl}));
  segar=0;cab=S.me.cabang||cab||S.cabang[0]?.id;draw()}
-function logout(paksa){if(!paksa&&S&&tunda().length&&!confirm('Ada penjualan belum terkirim. Tetap keluar? Data akan dikirim setelah akun ini masuk lagi.'))return;token='';S=null;pilih.clear();hal=1;rakF='';for(const k in LK)delete LK[k];PF=baru();M=null;H=null;KK=null;kq='';nik='';cart=[];localStorage.removeItem('wt');localStorage.removeItem('wS');draw()}
+function logout(paksa){if(!paksa&&S&&tunda().length&&!confirm('Ada penjualan belum terkirim. Tetap keluar? Data akan dikirim setelah akun ini masuk lagi.'))return;token='';S=null;SB=null;pilih.clear();hal=1;rakF='';for(const k in LK)delete LK[k];PF=baru();M=null;H=null;KK=null;kq='';nik='';cart=[];localStorage.removeItem('wt');localStorage.removeItem('wS');draw()}
 const nm=id=>esc(S.cabang.find(c=>c.id===id)?.nama);
 const prod=id=>S.produk.find(p=>p.id===id);
 const stok=pid=>S.stok.find(s=>s.id===cab+'|'+pid&&!s.off);
@@ -202,6 +202,19 @@ const daftarTunda=()=>tunda().map(x=>`<div class="row"><span>${x.nota.id}: ${rp(
 function teksSelisih(p){let ada=false,t=0;for(const l of ['d','g'])p.satuan.forEach((u,k)=>{const v=hit[kunci(p.id,l,k)];if(v){ada=true;t+=v*u.isi}});
  if(!ada)return'-';const x=Math.round((t-stok(p.id).qty)*1000)/1000;return x?`<strong>${x>0?'+':''}${x}</strong>`:'✓'}
 function selisih(pid){$('#s_'+pid).innerHTML=teksSelisih(prod(pid))}
+let SB=null,sbBulan=hari().slice(0,7),sbSemua='';
+function subsidi(){act(async()=>{const kunci=cab+sbSemua;SB={kunci,...await call('subsidi',{cabang:sbSemua?'':cab,bulan:sbBulan})};draw()})}
+const isiSubsidi=()=>SB.produk.map(p=>{const m=Math.max(1,...p.harian),md=Math.max(1,...p.dusun.map(x=>x.qty));
+ return`<div class="card"><b>${esc(p.nama)}</b><div class="stat">${[[p.qty+' '+esc(p.satuan),'Tersalur'],[p.transaksi,'Transaksi'],[p.kk,'KK menerima'],[p.penerima,'Orang'],[p.belum,'KK belum beli'],[p.stok,'Sisa stok'],[rp(p.nilai),'Nilai nota'],[p.kkTerdaftar?Math.round(p.kk/p.kkTerdaftar*100)+'%':'-','Cakupan KK']].map(([v,l])=>`<div class="card"><b>${v}</b>${l}</div>`).join('')}</div>
+<b>Penyaluran per tanggal</b><div class="grafik">${p.harian.map((v,i)=>`<span title="Tgl ${i+1}: ${v}"><small>${v||''}</small><i style="height:${v/m*80}px"></i><small>${(i+1)%5&&i?'':i+1}</small></span>`).join('')}</div>
+<b>Penerima per dusun</b>${p.dusun.map(x=>`<div class="bar"><span>${esc(x.nama)}<br><small>${x.kk} dari ${x.terdaftar} KK terdaftar</small></span><b>${x.qty} ${esc(p.satuan)}</b><i style="width:${x.qty/md*100}%"></i></div>`).join('')||'<p>Belum ada data.</p>'}</div>`}).join('')||'<p>Belum ada produk berjatah.</p>';
+const samarkan=n=>n.slice(0,4)+'••••••••'+n.slice(-4);
+function cetakSubsidi(){$('#struk').innerHTML=`<p><button class="p" onclick="print()">Cetak</button> <button onclick="$('#struk').innerHTML=''">Tutup</button></p><h2>Laporan Penyaluran Subsidi</h2><p>${esc(SB.desa)}, bulan ${SB.bulan}</p>`+SB.produk.map(p=>`<h3>${esc(p.nama)}: ${p.qty} ${esc(p.satuan)}, ${p.kk} KK</h3><table class="cetak"><tr><th>Dusun</th><th>KK</th><th>Jumlah</th></tr>${p.dusun.map(x=>`<tr><td>${esc(x.nama)}</td><td>${x.kk}</td><td>${x.qty}</td></tr>`).join('')}</table><table class="cetak"><tr><th>No</th><th>Tanggal</th><th>Nama</th><th>NIK</th><th>Dusun, RT/RW</th><th>Jml</th></tr>${p.baris.map((b,i)=>`<tr><td>${i+1}</td><td>${b.tgl}</td><td>${esc(b.nama)}</td><td>${samarkan(b.nik)}</td><td>${esc(b.dusun)} ${esc(b.rt)}/${esc(b.rw)}</td><td>${b.qty}</td></tr>`).join('')}</table>`).join('')+'<p style="margin-top:40px">Manager KDKMP,<br><br><br>(.............................)</p>'}
+function unduhSubsidi(){const t=v=>/^\d{12,}$/.test(v)?`="${v}"`:`"${String(v??'').replace(/^([=+\-@])/,"'$1").replace(/"/g,'""')}"`;
+ const r=[['Produk','Tanggal','Nama','NIK','Dusun','RT','RW','Jumlah','Desa'],...SB.produk.flatMap(p=>p.baris.map(b=>[p.nama,b.tgl,b.nama,b.nik,b.dusun,b.rt,b.rw,b.qty,b.desa]))];
+ const l=document.createElement('a');l.href=URL.createObjectURL(new Blob(['\ufeff'+r.map(b=>b.map(t).join(';')).join('\r\n')],{type:'text/csv'}));l.download='subsidi_'+SB.bulan+'.csv';l.click()}
+function bagianSubsidi(){const adm=S.me.role==='admin',ada=SB&&SB.kunci===cab+sbSemua;
+ return`<h2>Laporan subsidi</h2><label>Bulan<input type="month" value="${sbBulan}" onchange="sbBulan=this.value"></label>${adm?`<label>Cakupan<select onchange="sbSemua=this.value">${opt([['','Desa yang dipilih'],['1','Semua desa']],sbSemua)}</select></label>`:''}<button class="p w" onclick="subsidi()">Tampilkan</button>`+(ada?`<p>${esc(SB.desa)}, ${SB.bulan}</p>${isiSubsidi()}<button class="w" onclick="cetakSubsidi()">Cetak / simpan PDF</button><button class="w" onclick="unduhSubsidi()">Unduh daftar penerima (CSV)</button>`:'')}
 const views={
  Akun:()=>`<div class="card"><h3>Ganti PIN, akun ${esc(S.me.id)}</h3>${[['pl','PIN lama'],['pb','PIN baru (minimal 6 angka)'],['pu','Ulangi PIN baru']].map(([i,l])=>`<label>${l}<input id="${i}" type="password" inputmode="numeric"></label>`).join('')}<button class="p w" onclick="gantiPin()">Simpan PIN baru</button></div>`+kartuKatalog(),
  Pelanggan:()=>{const adm=S.me.role==='admin';setTimeout(()=>{kkRender();H&&H.cab===cab?daftarPel():(hal=1,pilih.clear(),cari())});
@@ -236,7 +249,7 @@ ${masuk?`<input id="c${t.id}" placeholder="Catatan penerimaan"><button class="p"
  Laporan:()=>{const adm=S.me.role==='admin',hariIni=S.jual.filter(j=>j.cabang===cab&&j.tgl===(adm?tgl:hari())),ok=hariIni.filter(j=>!j.batal);
   return(adm?rekap():daftarTunda())+`<h2>${adm?'Rincian '+nm(cab)+', '+tgl:'Penjualan hari ini'}</h2>${statistik(ok)}<p>${ok.length} nota. ${['Tunai','QRIS','Transfer'].map(m=>m+' '+rp(ok.filter(j=>j.metode===m).reduce((a,j)=>a+j.total,0))).join(', ')}</p>`+
   hariIni.reverse().map(j=>`<div class="row"><span>${j.id}<br>${rp(j.total)} ${j.batal?'(BATAL)':''}</span><button onclick='struk(S.jual.find(x=>x.id==="${j.id}"))'>Struk</button>${!adm&&!j.batal&&!j.tunda?`<button onclick="confirm('Batalkan nota ini?')&&send('batal',{id:'${j.id}'},'Nota dibatalkan')">Batal</button>`:''}</div>`).join('')+(adm?'<h2>Opname</h2>'+riwayat()+daftarTitip()+'<h2>Riwayat titip</h2>'+S.transfer.filter(t=>t.dari===cab||t.ke===cab).reverse().map(t=>`<div class="row"><span>${t.id}: ${t.status}<br><small>${nm(t.dari)} ke ${nm(t.ke)}, ${t.items.map(i=>esc(i.nama)+' '+i.qty+' '+esc(i.sat)).join(', ')}</small></span></div>`).join(''):'')+
-  daftarSetor()},
+  daftarSetor()+bagianSubsidi()},
  Cabang:()=>`<h2>Tambah desa</h2><input id="bn" placeholder="Nama desa"><input id="bu" placeholder="Username kasir" autocapitalize="off"><input id="bp" placeholder="PIN, minimal 6 digit" inputmode="numeric">
 <button class="p" onclick="send('cabang',{nama:val('bn'),user:val('bu'),pin:val('bp')},'Cabang ditambahkan')">Tambah desa</button><h2>Buat akun atau ganti PIN</h2><select id="ac" aria-label="Cabang">${opt(S.cabang.map(c=>[c.id,c.nama]))}</select><input id="au" placeholder="Username" autocapitalize="off"><input id="ap" placeholder="PIN, minimal 6 digit" inputmode="numeric">
 <button class="p" onclick="send('akun',{cabang:val('ac'),user:val('au'),pin:val('ap')},'Akun disimpan')">Simpan akun</button>${S.akun.map((u,i)=>`<div class="row"><span>${esc(u.id)}<br><small>${u.cabang?nm(u.cabang):'Admin'}</small></span><button onclick="resetPin(${i})">Reset PIN</button></div>`).join('')}`
